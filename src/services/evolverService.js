@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 
 import { store } from "../store.js";
 import { searchSearxng, checkVoiceHealth } from "./geminiService.js";
-import { sendAgentMail, listAgentMailMessages, getAgentMailMessage, classifyApprovalReply } from "./agentMailService.js";
+import { sendAgentMail, listAgentMailMessages, getAgentMailMessage, classifyEmailCommand } from "./agentMailService.js";
 import { runFullBackup } from "./backupService.js";
 import { createGoogleDoc } from "./googleService.js";
 import { loadUserProfile, appendLearnedSignal, loadLearnedSkills, saveLearnedSkill } from "./profileService.js";
@@ -35,6 +35,9 @@ export function loadEvolverState() {
   ensureDirs();
   const initial = {
     enabled: true,
+    paused: false,
+    pauseReason: "",
+    pausedAt: 0,
     cycleCount: 0,
     lastRunAt: 0,
     lastBackupAt: 0,
@@ -67,7 +70,7 @@ function saveEvolverState(st) {
   return next;
 }
 
-async function callQwenCoder(systemPrompt, userPrompt, maxTokens = 320, jsonMode = true) {
+async function callQwenCoder(systemPrompt, userPrompt, maxTokens = 240, jsonMode = true) {
   const s = store.get().settings || {};
   const coderUrl = (process.env.CODER_OLLAMA_URL || s.coderOllamaUrl || s.ollamaUrl || "http://127.0.0.1:11434").replace(/\/+$/, "");
   const coderModel = process.env.CODER_OLLAMA_MODEL || s.coderOllamaModel || "qwen2.5-coder:1.5b";
@@ -94,7 +97,7 @@ async function callQwenCoder(systemPrompt, userPrompt, maxTokens = 320, jsonMode
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(90000),
+        signal: AbortSignal.timeout(140000),
       });
       if (!resp.ok) continue;
       const data = await resp.json();
@@ -167,8 +170,56 @@ function buildPlanHtml(plan, docUrl = "") {
   `;
 }
 
+export function buildStatusSummary(st) {
+  const skills = loadLearnedSkills();
+  const p = st.pendingPlan;
+  const lines = [
+    `V.E.G.A. Self-Evolution Status Summary`,
+    `- Loop State: ${st.paused ? `PAUSED (${st.pauseReason || "by user"})` : "ACTIVE (30m cycle)"}`,
+    `- Completed Cycles: ${st.cycleCount || 0} | Learned Skills: ${skills.length}`,
+    `- Last Backup: ${st.lastBackupAt ? new Date(st.lastBackupAt).toLocaleString() : "Never"}`,
+    ``,
+  ];
+  if (p) {
+    lines.push(
+      `Current Pending Plan (#${p.cycleNumber}): ${p.title}`,
+      `- Why: ${p.rationale}`,
+      `- Steps:`,
+      ...(p.steps || []).map((s, i) => `  ${i + 1}. ${s}`),
+      p.googleDocUrl ? `- Google Doc: ${p.googleDocUrl}` : `- Plan File: ${p.markdownPath || "local"}`,
+      ``
+    );
+  } else {
+    lines.push(`No pending plan waiting for approval right now.`, ``);
+  }
+  if (st.history?.length) {
+    const last = st.history[st.history.length - 1];
+    lines.push(`Most Recent Finished Plan: #${last.cycleNumber} ${last.title} (${last.status})`, ``);
+  }
+  lines.push(
+    `Commands you can reply with:`,
+    `- RESUME (continue 30-min cycle)`,
+    `- APPROVE (execute the pending plan above)`,
+    `- PAUSE (keep everything paused)`,
+    `- REJECT (cancel the pending plan)`
+  );
+  return lines.join("\n");
+}
+
+export function setEvolverPaused(paused, reason = "") {
+  const st = loadEvolverState();
+  st.paused = Boolean(paused);
+  st.pauseReason = paused ? (reason || "Paused by user") : "";
+  st.pausedAt = paused ? Date.now() : 0;
+  return saveEvolverState(st);
+}
+
 export async function runEvolutionCycle(trigger = "manual") {
   if (isCycleRunning) return { ok: false, skipped: true, reason: "Evolution cycle already running" };
+  const stCheck = loadEvolverState();
+  if (stCheck.paused && trigger !== "manual") {
+    return { ok: false, skipped: true, reason: `Paused: ${stCheck.pauseReason || "awaiting resume"}` };
+  }
   isCycleRunning = true;
   const st = loadEvolverState();
   try {
@@ -212,7 +263,7 @@ export async function runEvolutionCycle(trigger = "manual") {
       `Web Research (${webQuery}):\n- ${webSnippets.join("\n- ") || "N/A"}\n\n` +
       `Propose 1 practical next improvement tailored to Sean (work at Neo Digital SEO/AI, Edmonton life, bouldering/climbing, Questrade/NVDA tracking, or home automation) that can be safely double-verified and tested.`;
 
-    const ai = await callQwenCoder(sysPrompt, userPrompt, 360, true);
+    const ai = await callQwenCoder(sysPrompt, userPrompt, 240, true);
     let parsedPlan = null;
     if (ai.ok) {
       try {
@@ -413,13 +464,65 @@ export async function pollAndProcessApprovals() {
       const fullRes = await getAgentMailMessage(msgId);
       const msg = fullRes.ok ? fullRes.message : item;
       const bodyText = msg.text || msg.extracted_text || msg.snippet || "";
-      const verdict = classifyApprovalReply(bodyText);
+      const subjText = msg.subject || item.subject || "";
+      const verdict = classifyEmailCommand(bodyText, subjText);
       seen.add(msgId);
 
-      if (st.pendingPlan && verdict === "approved") {
+      if (verdict === "status") {
+        st.paused = true;
+        st.pauseReason = "Paused pending Sean's review";
+        st.pausedAt = Date.now();
+        st.lastProcessedMessageIds = [...seen].slice(-80);
+        saveEvolverState(st);
+        const summaryText = buildStatusSummary(st);
+        const attachments = [];
+        if (st.pendingPlan?.markdownPath && fs.existsSync(st.pendingPlan.markdownPath)) {
+          attachments.push({
+            filename: path.basename(st.pendingPlan.markdownPath),
+            content_type: "text/markdown",
+            content: fs.readFileSync(st.pendingPlan.markdownPath).toString("base64"),
+          });
+        }
+        await sendAgentMail({
+          to: process.env.USER_EMAIL || "sean.m.craig02@gmail.com",
+          subject: `[V.E.G.A. Summary & Paused for Review] ${st.pendingPlan ? `Plan #${st.pendingPlan.cycleNumber}: ${st.pendingPlan.title}` : "System Status"}`,
+          text: summaryText,
+          attachments: attachments.length ? attachments : undefined,
+          replyToMessageId: msgId,
+        });
+        actions.push({ msgId, verdict: "status_sent_and_paused" });
+      } else if (verdict === "pause") {
+        st.paused = true;
+        st.pauseReason = bodyText.trim().slice(0, 80) || "Paused by Sean via email";
+        st.pausedAt = Date.now();
+        st.lastProcessedMessageIds = [...seen].slice(-80);
+        saveEvolverState(st);
+        await sendAgentMail({
+          to: process.env.USER_EMAIL || "sean.m.craig02@gmail.com",
+          subject: `[V.E.G.A. Paused] Closed-loop system on hold`,
+          text: `V.E.G.A. evolution loop and auto-updates are now PAUSED (${st.pauseReason}).\n\nReply RESUME anytime when you want me to continue.`,
+          replyToMessageId: msgId,
+        });
+        actions.push({ msgId, verdict: "paused" });
+      } else if (verdict === "resume") {
+        st.paused = false;
+        st.pauseReason = "";
+        st.pausedAt = 0;
+        st.lastProcessedMessageIds = [...seen].slice(-80);
+        saveEvolverState(st);
+        await sendAgentMail({
+          to: process.env.USER_EMAIL || "sean.m.craig02@gmail.com",
+          subject: `[V.E.G.A. Resumed] Closed-loop 30m cycle active`,
+          text: `V.E.G.A. evolution loop has RESUMED. Next check runs within 30 minutes.`,
+          replyToMessageId: msgId,
+        });
+        actions.push({ msgId, verdict: "resumed" });
+      } else if (st.pendingPlan && verdict === "approved") {
+        st.paused = false;
+        st.pauseReason = "";
+        saveEvolverState(st);
         const execRes = await executeApprovedPlan(st.pendingPlan, bodyText.slice(0, 120));
         actions.push({ msgId, verdict, executed: execRes.ok });
-        // reload latest state after execution
         const refreshed = loadEvolverState();
         refreshed.lastProcessedMessageIds = [...seen].slice(-80);
         saveEvolverState(refreshed);

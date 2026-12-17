@@ -127,9 +127,12 @@ try {
   assert.equal(parseDeterministicCommand("Open YouTube")?.action, "launch_app");
   assert.equal(parseDeterministicCommand("Launch Prime Video")?.appName, "PRIME");
 
-  // 9. AgentMail approval classifier & Evolver status endpoint
+  // 9. AgentMail email command classifier & Evolver status/pause endpoints
   assert.equal(classifyApprovalReply("APPROVE\n\nOn Thu wrote:\n> old email"), "approved");
   assert.equal(classifyApprovalReply("reject this one"), "rejected");
+  assert.equal(classifyApprovalReply("What are you working on right now?"), "status");
+  assert.equal(classifyApprovalReply("I am going home please pause it"), "pause");
+  assert.equal(classifyApprovalReply("resume now"), "resume");
   assert.equal(classifyApprovalReply("make it focus on Edmonton weather"), "feedback");
   const evRes = await fetch(`${base}/api/evolver/status`);
   assert.equal(evRes.status, 200);

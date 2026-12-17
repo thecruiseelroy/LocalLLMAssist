@@ -95,20 +95,36 @@ export async function sendAgentMail({ to, subject, text, html, attachments, repl
   }
 }
 
-export function classifyApprovalReply(text) {
+export function classifyEmailCommand(text, subject = "") {
   const raw = String(text || "").trim();
-  if (!raw) return "empty";
-  // Inspect only top lines before quoted original email (`On ... wrote:` or `>`)
   const topLines = [];
   for (const line of raw.split(/\r?\n/)) {
     if (/^>/.test(line.trim()) || /^on .+ wrote:$/i.test(line.trim())) break;
     topLines.push(line.trim());
   }
-  const clean = topLines.join(" ").toLowerCase().replace(/\s+/g, " ").trim();
-  if (!clean) return "empty";
-  if (/\b(reject|decline|cancel|no|skip|stop|deny|hold off|do not)\b/.test(clean)) return "rejected";
-  if (/\b(approve|approved|lgtm|yes|go ahead|execute|ship it|do it|looks good|proceed|run it)\b/.test(clean)) {
+  const bodyClean = topLines.join(" ").toLowerCase().replace(/\s+/g, " ").trim();
+  const subjClean = String(subject || "").toLowerCase().replace(/\s+/g, " ").trim();
+  const combined = `${subjClean} ${bodyClean}`.trim();
+  if (!combined) return "empty";
+
+  if (/\b(what are you working on|working on|status|progress|summary|recap|review|update me|current plan)\b/.test(combined)) {
+    return "status";
+  }
+  if (/\b(pause|going home|stop (?:for now|loop|evolver|everything)|hold (?:everything|off)|freeze|halt)\b/.test(combined)) {
+    return "pause";
+  }
+  if (/\b(resume|unpause|continue|carry on|restart loop|start again)\b/.test(combined)) {
+    return "resume";
+  }
+  if (/\b(reject|decline|cancel|no|skip|deny|do not)\b/.test(bodyClean || combined)) {
+    return "rejected";
+  }
+  if (/\b(approve|approved|lgtm|yes|go ahead|execute|ship it|do it|looks good|proceed|run it)\b/.test(bodyClean || combined)) {
     return "approved";
   }
-  return "feedback";
+  return bodyClean ? "feedback" : "empty";
+}
+
+export function classifyApprovalReply(text, subject = "") {
+  return classifyEmailCommand(text, subject);
 }

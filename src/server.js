@@ -12,7 +12,7 @@ import { controlThermostat, refreshThermostat } from "./services/climateService.
 import { connectSteam, submitSteamPin, steamHealth } from "./services/steamService.js";
 import { runJarvisCommand, generatePrimeCurator, prewarmOllama, checkOllamaHealth, checkVoiceHealth, checkSearxngHealth } from "./services/geminiService.js";
 import { getSystemDevices, setAudioSink, setAudioVolume, scanBluetoothDevices, runBluetoothAction } from "./services/systemDevices.js";
-import { loadEvolverState, runEvolutionCycle, pollAndProcessApprovals, executeApprovedPlan, startEvolverLoops } from "./services/evolverService.js";
+import { loadEvolverState, setEvolverPaused, runEvolutionCycle, pollAndProcessApprovals, executeApprovedPlan, startEvolverLoops } from "./services/evolverService.js";
 import { runFullBackup } from "./services/backupService.js";
 import { loadUserProfile, loadLearnedSkills } from "./services/profileService.js";
 
@@ -456,6 +456,13 @@ export function createServer() {
         const st = loadEvolverState();
         if (!st.pendingPlan) return sendJson(res, 400, { ok: false, error: "No pending plan" });
         return sendJson(res, 200, await executeApprovedPlan(st.pendingPlan, "Approved via UI"));
+      }
+      if (req.method === "POST" && pathname === "/api/evolver/pause") {
+        const body = await readJsonBody(req);
+        return sendJson(res, 200, { ok: true, state: setEvolverPaused(true, body.reason || "Paused from UI") });
+      }
+      if (req.method === "POST" && pathname === "/api/evolver/resume") {
+        return sendJson(res, 200, { ok: true, state: setEvolverPaused(false) });
       }
       if (req.method === "POST" && pathname === "/api/backup/run") {
         return sendJson(res, 200, await runFullBackup("manual"));

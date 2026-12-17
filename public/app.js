@@ -364,14 +364,22 @@ async function renderSystemTelemetry() {
       svcEl.textContent = `Ollama: ${h.ollamaOnline ? "ONLINE" : "OFF"} • Voice: ${h.voiceOnline ? "ONLINE" : "OFF"} • SearXNG: ${h.searxngOnline ? "ONLINE" : "OFF"} • Wake: ${h.wakeEnabled ? "ON" : "OFF"}`;
     }
     const evEl = document.getElementById("sysEvolverStat");
+    const pauseBtn = document.getElementById("btnEvolverPause");
     if (evEl) {
       api("/api/evolver/status").then((ev) => {
         const p = ev?.state?.pendingPlan;
+        const paused = Boolean(ev?.state?.paused);
         const cnt = ev?.state?.cycleCount || 0;
         const sk = (ev?.skills || []).length;
-        evEl.textContent = p
-          ? `Pending Plan #${p.cycleNumber}: ${p.title} (Reply APPROVE via email)`
-          : `Cycles: ${cnt} • Learned Skills: ${sk} • AgentMail 30m loop active`;
+        if (pauseBtn) {
+          pauseBtn.textContent = paused ? "▶ RESUME" : "⏸ PAUSE";
+          pauseBtn.dataset.paused = paused ? "1" : "0";
+        }
+        evEl.textContent = paused
+          ? `PAUSED (${ev?.state?.pauseReason || "by user"}) • Cycles: ${cnt}`
+          : p
+            ? `Pending Plan #${p.cycleNumber}: ${p.title} (Reply APPROVE via email)`
+            : `Cycles: ${cnt} • Learned Skills: ${sk} • AgentMail 30m loop active`;
       }).catch(() => {});
     }
   } catch {}
@@ -925,6 +933,12 @@ document.getElementById("btnEvolverMail")?.addEventListener("click", async () =>
   document.getElementById("saveMsg").textContent = "Checking AgentMail approvals...";
   const r = await api("/api/evolver/check-mail", "POST", {}, 30000);
   document.getElementById("saveMsg").textContent = r.ok ? `Mail checked (${(r.actions || []).length} updates) ✓` : (r.error || "Check failed");
+  renderSystemTelemetry();
+});
+document.getElementById("btnEvolverPause")?.addEventListener("click", async () => {
+  const isPaused = document.getElementById("btnEvolverPause")?.dataset.paused === "1";
+  await api(isPaused ? "/api/evolver/resume" : "/api/evolver/pause", "POST", {});
+  document.getElementById("saveMsg").textContent = isPaused ? "Evolver resumed ✓" : "Evolver paused ✓";
   renderSystemTelemetry();
 });
 document.getElementById("btnBackupNow")?.addEventListener("click", async () => {
