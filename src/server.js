@@ -12,6 +12,9 @@ import { controlThermostat, refreshThermostat } from "./services/climateService.
 import { connectSteam, submitSteamPin, steamHealth } from "./services/steamService.js";
 import { runJarvisCommand, generatePrimeCurator, prewarmOllama, checkOllamaHealth, checkVoiceHealth, checkSearxngHealth } from "./services/geminiService.js";
 import { getSystemDevices, setAudioSink, setAudioVolume, scanBluetoothDevices, runBluetoothAction } from "./services/systemDevices.js";
+import { loadEvolverState, runEvolutionCycle, pollAndProcessApprovals, executeApprovedPlan, startEvolverLoops } from "./services/evolverService.js";
+import { runFullBackup } from "./services/backupService.js";
+import { loadUserProfile, loadLearnedSkills } from "./services/profileService.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(__dirname, "..", "public");
@@ -436,6 +439,28 @@ export function createServer() {
       }
 
       // Settings Endpoints
+      if (req.method === "GET" && pathname === "/api/evolver/status") {
+        return sendJson(res, 200, {
+          state: loadEvolverState(),
+          profile: loadUserProfile(),
+          skills: loadLearnedSkills(),
+        });
+      }
+      if (req.method === "POST" && pathname === "/api/evolver/run") {
+        return sendJson(res, 200, await runEvolutionCycle("manual"));
+      }
+      if (req.method === "POST" && pathname === "/api/evolver/check-mail") {
+        return sendJson(res, 200, await pollAndProcessApprovals());
+      }
+      if (req.method === "POST" && pathname === "/api/evolver/approve") {
+        const st = loadEvolverState();
+        if (!st.pendingPlan) return sendJson(res, 400, { ok: false, error: "No pending plan" });
+        return sendJson(res, 200, await executeApprovedPlan(st.pendingPlan, "Approved via UI"));
+      }
+      if (req.method === "POST" && pathname === "/api/backup/run") {
+        return sendJson(res, 200, await runFullBackup("manual"));
+      }
+
       if (req.method === "GET" && pathname === "/api/settings") {
         const s = store.get();
         return sendJson(res, 200, {
@@ -525,5 +550,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       })`
     );
     setTimeout(() => prewarmOllama().catch(() => {}), 500);
+    startEvolverLoops();
   });
 }

@@ -363,6 +363,17 @@ async function renderSystemTelemetry() {
     if (svcEl) {
       svcEl.textContent = `Ollama: ${h.ollamaOnline ? "ONLINE" : "OFF"} • Voice: ${h.voiceOnline ? "ONLINE" : "OFF"} • SearXNG: ${h.searxngOnline ? "ONLINE" : "OFF"} • Wake: ${h.wakeEnabled ? "ON" : "OFF"}`;
     }
+    const evEl = document.getElementById("sysEvolverStat");
+    if (evEl) {
+      api("/api/evolver/status").then((ev) => {
+        const p = ev?.state?.pendingPlan;
+        const cnt = ev?.state?.cycleCount || 0;
+        const sk = (ev?.skills || []).length;
+        evEl.textContent = p
+          ? `Pending Plan #${p.cycleNumber}: ${p.title} (Reply APPROVE via email)`
+          : `Cycles: ${cnt} • Learned Skills: ${sk} • AgentMail 30m loop active`;
+      }).catch(() => {});
+    }
   } catch {}
   const s = state.data?.settings;
   if (s) {
@@ -904,6 +915,23 @@ async function saveAllConfig() {
 document.getElementById("btnSaveSettings").onclick = saveAllConfig;
 document.getElementById("btnSaveHubSettings").onclick = saveAllConfig;
 document.getElementById("btnReloadApp").onclick = () => window.location.reload();
+document.getElementById("btnEvolverRun")?.addEventListener("click", async () => {
+  document.getElementById("saveMsg").textContent = "Backing up & generating plan...";
+  const r = await api("/api/evolver/run", "POST", {}, 60000);
+  document.getElementById("saveMsg").textContent = r.ok ? `Plan #${r.plan?.cycleNumber} emailed ✓` : (r.error || r.reason || "Skipped");
+  renderSystemTelemetry();
+});
+document.getElementById("btnEvolverMail")?.addEventListener("click", async () => {
+  document.getElementById("saveMsg").textContent = "Checking AgentMail approvals...";
+  const r = await api("/api/evolver/check-mail", "POST", {}, 30000);
+  document.getElementById("saveMsg").textContent = r.ok ? `Mail checked (${(r.actions || []).length} updates) ✓` : (r.error || "Check failed");
+  renderSystemTelemetry();
+});
+document.getElementById("btnBackupNow")?.addEventListener("click", async () => {
+  document.getElementById("saveMsg").textContent = "Backing up to Seagate + GitHub...";
+  const r = await api("/api/backup/run", "POST", {}, 35000);
+  document.getElementById("saveMsg").textContent = `Backup: Seagate=${r.seagate?.ok ? "OK" : "SKIP"} • Git=${r.github?.ok ? "OK" : "ERR"}`;
+});
 
 // Touch On-Screen Keyboard
 const KBD_LAYOUT = [

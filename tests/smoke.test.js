@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "../src/server.js";
 import { normalizeFactKey, saveFactCache, lookupFactCache, clearFactCache } from "../src/services/factCacheService.js";
 import { dispatchJarvisAction, parseDeterministicCommand } from "../src/services/geminiService.js";
+import { classifyApprovalReply } from "../src/services/agentMailService.js";
 
 const server = createServer();
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -125,6 +126,15 @@ try {
   assert.equal(parseDeterministicCommand("Tell me about Amazon Prime"), null);
   assert.equal(parseDeterministicCommand("Open YouTube")?.action, "launch_app");
   assert.equal(parseDeterministicCommand("Launch Prime Video")?.appName, "PRIME");
+
+  // 9. AgentMail approval classifier & Evolver status endpoint
+  assert.equal(classifyApprovalReply("APPROVE\n\nOn Thu wrote:\n> old email"), "approved");
+  assert.equal(classifyApprovalReply("reject this one"), "rejected");
+  assert.equal(classifyApprovalReply("make it focus on Edmonton weather"), "feedback");
+  const evRes = await fetch(`${base}/api/evolver/status`);
+  assert.equal(evRes.status, 200);
+  const evJson = await evRes.json();
+  assert.ok(evJson.state && typeof evJson.state.cycleCount === "number");
 
   console.log("ALL_SMOKE_TESTS_PASSED");
 } finally {

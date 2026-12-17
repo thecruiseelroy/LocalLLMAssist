@@ -5,12 +5,10 @@ __pycache__/
 *.log
 *.tmp
 
-# Secrets, Tokens, & Local State (NEVER commit to public repo)
+# Secrets, Tokens, Personal Data & Runtime State (NEVER commit to public repo)
 .env
 .env.local
-data/state.json
-data/factsCache.json
-data/*.tmp
+data/
 adb/adbkey
 adb/adbkey.pub
 

@@ -4,6 +4,7 @@ import { controlLights } from "./lightsService.js";
 import { controlThermostat } from "./climateService.js";
 import { connectSteam, submitSteamPin } from "./steamService.js";
 import { lookupFactCache, saveFactCache } from "./factCacheService.js";
+import { buildCompactProfileContext, loadLearnedSkills } from "./profileService.js";
 
 const DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434";
 const DEFAULT_OLLAMA_MODEL = "qwen3.5:0.8b";
@@ -456,6 +457,35 @@ export async function runJarvisCommand(query, opts = {}) {
       store.appendJarvisLog("jarvis", result.speech, result.summary);
       return { ...result, model: `${ollamaModel} (instant)` };
     }
+    // Check approved learned evolution skills (exact phrase match)
+    const cleanQ = lowerQ.replace(/\b(hey\s+vega|vega|jarvis|please)\b/g, "").replace(/[?!.]/g, "").trim();
+    const skills = loadLearnedSkills();
+    const matchedSkill = skills.find(
+      (sk) => Array.isArray(sk.triggers) && sk.triggers.some((t) => cleanQ && cleanQ === String(t || "").toLowerCase().trim())
+    );
+    if (matchedSkill) {
+      if (matchedSkill.type === "web_briefing" && matchedSkill.query) {
+        const srSkill = await searchSearxng(matchedSkill.query, searxngUrl);
+        if (srSkill.ok && srSkill.snippets.length) {
+          const bRes = await callOllamaChat(
+            ollamaUrl,
+            ollamaModel,
+            `You are VEGA briefing Sean (${new Date().toISOString().slice(0, 10)}). Summarize in 1-2 crisp spoken sentences.`,
+            `Topic: ${matchedSkill.title}\nResults:\n- ${srSkill.snippets.join("\n- ")}`,
+            { maxTokens: 65, jsonMode: false }
+          );
+          if (bRes.ok) {
+            const speech = sanitizeSpeech(bRes.text, matchedSkill.speech || srSkill.snippets[0]);
+            store.appendJarvisLog("jarvis", speech, `Skill: ${matchedSkill.title}`);
+            return { success: true, action: "learned_skill", summary: `Skill: ${matchedSkill.title}`, speech, model: `${ollamaModel} + skill` };
+          }
+        }
+      }
+      if (matchedSkill.speech) {
+        store.appendJarvisLog("jarvis", matchedSkill.speech, `Skill: ${matchedSkill.title}`);
+        return { success: true, action: "learned_skill", summary: `Skill: ${matchedSkill.title}`, speech: matchedSkill.speech, model: `${ollamaModel} (skill)` };
+      }
+    }
   }
 
   // Tier 3 classifier: detect queries needing current real-world grounding (politics, leaders, news, prices, live state)
@@ -538,15 +568,18 @@ export async function runJarvisCommand(query, opts = {}) {
       lowerQ
     );
 
+  const profileCtx = buildCompactProfileContext();
+  const isPersonalQuery = /\b(who am i|what do you know about me|my profile|my work|my job|my climbing|my portfolio|sean)\b/.test(lowerQ);
+
   const systemPrompt = images
     ? `You are VEGA with a webcam. Describe what you see in 1 brief sentence under 18 words. Plain text only.`
     : isMultiTool
       ? `You are VEGA home planner. Output ONLY compact JSON for the requested actions, e.g. {"actions":[{"action":"control_lights","target":"bedroom","brightness":25},{"action":"control_thermostat","temperature":20}],"speech":"Done."}`
       : mightBeDeviceControl
         ? `You are VEGA home controller. Reply ONLY JSON: {"action":"none|adjust_volume|launch_app|control_playback|power_control|control_lights|control_thermostat","speech":"short reply"}`
-        : isComplexReasoning
-          ? `You are VEGA, a precise analytical AI. Answer clearly and accurately in 2 concise spoken sentences. Plain text only.`
-          : `You are VEGA, a sharp sci-fi AI. Answer in 1 brief spoken sentence under 20 words. Plain text only.`;
+        : isComplexReasoning || isPersonalQuery
+          ? `You are VEGA, Sean's personal Jarvis AI. ${profileCtx} Answer clearly and concisely in 1-2 spoken sentences. Plain text only.`
+          : `You are VEGA, a sharp sci-fi AI for Sean. Answer in 1 brief spoken sentence under 20 words. Plain text only.`;
 
   const aiRes = await callOllamaChat(ollamaUrl, ollamaModel, systemPrompt, query, {
     maxTokens: images ? 36 : isMultiTool ? 130 : mightBeDeviceControl ? 50 : isComplexReasoning ? 85 : 40,
