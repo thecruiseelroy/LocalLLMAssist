@@ -15,9 +15,13 @@ import { getSystemDevices, setAudioSink, setAudioVolume, scanBluetoothDevices, r
 import { loadEvolverState, setEvolverPaused, getScheduleMode, getEdmontonHour, runEvolutionCycle, runNightlyQaCycle, pollAndProcessApprovals, executeApprovedPlan, startEvolverLoops } from "./services/evolverService.js";
 import { runFullBackup } from "./services/backupService.js";
 import { loadUserProfile, loadLearnedSkills } from "./services/profileService.js";
+import { searchYouTubeVideos, getCuratedVideosForSean } from "./services/youtubeService.js";
+import { loadWeeklyResearch, runDaily6AmResearch, compileFridayUpdate, sendMondayNewsletter } from "./services/newsletterService.js";
+import { runGameAgentNightlyStep } from "./services/gameAgentService.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(__dirname, "..", "public");
+const GAMES_DIR = path.resolve(__dirname, "..", "data", "games");
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -59,7 +63,20 @@ function getCpuTempC() {
 }
 
 function serveStatic(reqPath, res) {
-  const safePath = reqPath === "/" ? "/index.html" : reqPath.split("?")[0];
+  const cleanReq = reqPath.split("?")[0];
+  if (cleanReq.startsWith("/games/")) {
+    const rel = cleanReq.replace(/^\/games\//, "");
+    const target = rel.endsWith("/") || !rel.includes(".") ? path.join(rel, "index.html") : rel;
+    const resolvedGame = path.resolve(GAMES_DIR, target);
+    if (resolvedGame.startsWith(GAMES_DIR) && fs.existsSync(resolvedGame) && !fs.statSync(resolvedGame).isDirectory()) {
+      const ext = path.extname(resolvedGame).toLowerCase();
+      res.writeHead(200, { "Content-Type": MIME_TYPES[ext] || "text/html; charset=utf-8" });
+      fs.createReadStream(resolvedGame).pipe(res);
+      return true;
+    }
+    return false;
+  }
+  const safePath = cleanReq === "/" ? "/index.html" : cleanReq;
   const resolved = path.resolve(PUBLIC_DIR, `.${safePath}`);
   if (!resolved.startsWith(PUBLIC_DIR) || !fs.existsSync(resolved) || fs.statSync(resolved).isDirectory()) {
     return false;
@@ -471,6 +488,28 @@ export function createServer() {
       }
       if (req.method === "POST" && pathname === "/api/backup/run") {
         return sendJson(res, 200, await runFullBackup("manual"));
+      }
+      if (req.method === "GET" && pathname === "/api/youtube/search") {
+        const q = url.searchParams.get("q") || "bouldering climbing";
+        return sendJson(res, 200, await searchYouTubeVideos(q, 5));
+      }
+      if (req.method === "GET" && pathname === "/api/youtube/curated") {
+        return sendJson(res, 200, { ok: true, videos: await getCuratedVideosForSean() });
+      }
+      if (req.method === "GET" && pathname === "/api/newsletter/status") {
+        return sendJson(res, 200, loadWeeklyResearch());
+      }
+      if (req.method === "POST" && pathname === "/api/research/daily") {
+        return sendJson(res, 200, await runDaily6AmResearch(true));
+      }
+      if (req.method === "POST" && pathname === "/api/newsletter/compile") {
+        return sendJson(res, 200, await compileFridayUpdate(true));
+      }
+      if (req.method === "POST" && pathname === "/api/newsletter/send") {
+        return sendJson(res, 200, await sendMondayNewsletter(true));
+      }
+      if (req.method === "POST" && pathname === "/api/game-agent/step") {
+        return sendJson(res, 200, await runGameAgentNightlyStep(true));
       }
 
       if (req.method === "GET" && pathname === "/api/settings") {

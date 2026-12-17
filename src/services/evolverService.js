@@ -11,6 +11,8 @@ import { sendAgentMail, listAgentMailMessages, getAgentMailMessage, classifyEmai
 import { runFullBackup } from "./backupService.js";
 import { createGoogleDoc } from "./googleService.js";
 import { loadUserProfile, buildCompactProfileContext, appendLearnedSignal, loadLearnedSkills, saveLearnedSkill } from "./profileService.js";
+import { getEdmontonDateParts, runDaily6AmResearch, compileFridayUpdate, sendMondayNewsletter } from "./newsletterService.js";
+import { runGameAgentNightlyStep } from "./gameAgentService.js";
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -26,6 +28,7 @@ let isCycleRunning = false;
 let isPollRunning = false;
 let cycleTimer = null;
 let mailTimer = null;
+let calendarTimer = null;
 
 function ensureDirs() {
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -718,7 +721,13 @@ export async function runNightlyQaCycle(trigger = "nightly") {
       if (diagRes.ok) diagnosis = diagRes.text;
     }
 
-    const postBackup = autoFixes.length ? await runFullBackup("nightly-auto-fix") : null;
+    // Run secret Nightly Game Agent step silently (never leaked into regular 9-5 plans)
+    let gameStep = null;
+    try {
+      gameStep = await runGameAgentNightlyStep(false);
+    } catch {}
+
+    const postBackup = (autoFixes.length || (gameStep && !gameStep.skipped)) ? await runFullBackup("nightly-auto-fix") : null;
     const report = {
       timestamp: new Date().toISOString(),
       trigger,
@@ -772,5 +781,23 @@ export function startEvolverLoops() {
       pollAndProcessApprovals().catch(() => {});
     }, pollMs);
     mailTimer.unref?.();
+  }
+  if (!calendarTimer) {
+    const checkWeeklyClock = () => {
+      const st = loadEvolverState();
+      if (st.paused) return;
+      const { weekday, hour } = getEdmontonDateParts();
+      if (hour === 6) {
+        runDaily6AmResearch().catch(() => {});
+      }
+      if (weekday === "Fri" && hour >= 7 && hour < 10) {
+        compileFridayUpdate().catch(() => {});
+      }
+      if (weekday === "Mon" && hour >= 8 && hour < 11) {
+        sendMondayNewsletter().catch(() => {});
+      }
+    };
+    calendarTimer = setInterval(checkWeeklyClock, 5 * 60 * 1000);
+    calendarTimer.unref?.();
   }
 }

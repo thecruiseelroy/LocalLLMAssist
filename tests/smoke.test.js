@@ -4,6 +4,8 @@ import { normalizeFactKey, saveFactCache, lookupFactCache, clearFactCache } from
 import { dispatchJarvisAction, parseDeterministicCommand } from "../src/services/geminiService.js";
 import { classifyApprovalReply } from "../src/services/agentMailService.js";
 import { getScheduleMode, checkUiDomConsistency } from "../src/services/evolverService.js";
+import { getEdmontonDateParts } from "../src/services/newsletterService.js";
+import { runGameAgentNightlyStep } from "../src/services/gameAgentService.js";
 
 const server = createServer();
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -144,6 +146,18 @@ try {
   assert.equal(getScheduleMode(new Date("2026-12-18T06:00:00Z")), "nightly"); // 23:00 Edmonton
   const domCheck = checkUiDomConsistency();
   assert.equal(domCheck.ok, true, `Missing UI IDs: ${domCheck.missing.join(", ")}`);
+
+  // 10. Edmonton week clock, Game Agent build validation & static /games/ serving
+  const parts = getEdmontonDateParts(new Date("2026-12-17T19:00:00Z"));
+  assert.equal(parts.dateStr, "2026-12-17");
+  assert.ok(/^2026-W\d{2}$/.test(parts.weekKey));
+  const gameStep = await runGameAgentNightlyStep(true);
+  assert.equal(gameStep.ok, true);
+  assert.ok(gameStep.slug);
+  const gameRes = await fetch(`${base}/games/${gameStep.slug}/`);
+  assert.equal(gameRes.status, 200);
+  const gameHtml = await gameRes.text();
+  assert.ok(gameHtml.includes("gameCanvas"));
 
   console.log("ALL_SMOKE_TESTS_PASSED");
 } finally {

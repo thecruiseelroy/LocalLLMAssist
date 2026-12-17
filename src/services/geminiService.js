@@ -5,6 +5,7 @@ import { controlThermostat } from "./climateService.js";
 import { connectSteam, submitSteamPin } from "./steamService.js";
 import { lookupFactCache, saveFactCache } from "./factCacheService.js";
 import { buildCompactProfileContext, loadLearnedSkills } from "./profileService.js";
+import { searchYouTubeVideos, getCuratedVideosForSean } from "./youtubeService.js";
 
 const DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434";
 const DEFAULT_OLLAMA_MODEL = "qwen3.5:0.8b";
@@ -485,6 +486,24 @@ export async function runJarvisCommand(query, opts = {}) {
         store.appendJarvisLog("jarvis", matchedSkill.speech, `Skill: ${matchedSkill.title}`);
         return { success: true, action: "learned_skill", summary: `Skill: ${matchedSkill.title}`, speech: matchedSkill.speech, model: `${ollamaModel} (skill)` };
       }
+    }
+  }
+
+  // YouTube video discovery & curated picks (without launching YouTube TV app blindly)
+  const wantsYoutubeRecs =
+    /\b(youtube|videos?|watch on youtube)\b/.test(lowerQ) &&
+    /\b(find|search|recommend|suggest|cool|interesting|about|for me|pick|briefing|what should i watch)\b/.test(lowerQ);
+  if (wantsYoutubeRecs) {
+    const topic = lowerQ
+      .replace(/\b(hey vega|vega|find|search|recommend|suggest|cool|interesting|videos?|on youtube|youtube|to watch|for me|about|some)\b/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    const videos = topic.length >= 3 ? (await searchYouTubeVideos(topic, 3)).videos : (await getCuratedVideosForSean()).slice(0, 3);
+    if (videos && videos.length) {
+      const top = videos.map((v, i) => `${i + 1}. ${v.title} (${v.url})`).join(" ");
+      const speech = `Here are YouTube picks for you, Sean: ${videos.slice(0, 2).map((v) => v.title).join(", and ")}. Links saved in the feed.`;
+      store.appendJarvisLog("jarvis", `${speech}\n${top}`, "YouTube Discovery");
+      return { success: true, action: "youtube_search", summary: "YouTube Picks", speech, videos, model: "youtube + searxng" };
     }
   }
 
