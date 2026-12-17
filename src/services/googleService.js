@@ -3,6 +3,7 @@ import { store } from "../store.js";
 function getGoogleCreds() {
   const s = store.get().settings || {};
   return {
+    webhookUrl: process.env.GOOGLE_DOC_WEBHOOK_URL || s.googleDocWebhookUrl || "",
     clientId: process.env.GOOGLE_CLIENT_ID || s.googleClientId || "",
     clientSecret: process.env.GOOGLE_CLIENT_SECRET || s.googleClientSecret || "",
     refreshToken: process.env.GOOGLE_REFRESH_TOKEN || s.googleRefreshToken || "",
@@ -10,6 +11,24 @@ function getGoogleCreds() {
     activeFolderId: process.env.GOOGLE_PLANS_ACTIVE_FOLDER_ID || process.env.GOOGLE_PLANS_FOLDER_ID || s.googlePlansFolderId || "",
     archiveFolderId: process.env.GOOGLE_PLANS_ARCHIVE_FOLDER_ID || "",
   };
+}
+
+async function callDocWebhook(payload) {
+  const { webhookUrl, activeFolderId, archiveFolderId } = getGoogleCreds();
+  if (!webhookUrl) return null;
+  try {
+    const resp = await fetch(webhookUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...payload, activeFolderId, archiveFolderId }),
+      signal: AbortSignal.timeout(15000),
+    });
+    const data = await resp.json();
+    if (!resp.ok || !data?.ok) return { ok: false, error: data?.error || `Webhook HTTP ${resp.status}` };
+    return data;
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
 }
 
 export async function getGoogleAccessToken() {
@@ -53,11 +72,14 @@ function buildMultipartDocBody(boundary, metadata, content) {
 }
 
 export async function createGoogleDoc(title, markdownOrText, parentIdOverride = "") {
+  const { activeFolderId } = getGoogleCreds();
+  const folderId = parentIdOverride || activeFolderId;
+  const hookRes = await callDocWebhook({ action: "create", title, content: markdownOrText, folderId });
+  if (hookRes) return hookRes;
+
   const tok = await getGoogleAccessToken();
   if (!tok.ok) return { ok: false, error: tok.error };
 
-  const { activeFolderId } = getGoogleCreds();
-  const folderId = parentIdOverride || activeFolderId;
   const boundary = `vega_${Date.now()}`;
   const metadata = {
     name: String(title || "AI Assistant Handoff Plan"),
@@ -96,6 +118,9 @@ export async function createGoogleDoc(title, markdownOrText, parentIdOverride = 
 
 export async function updateGoogleDoc(fileId, title, markdownOrText) {
   if (!fileId) return { ok: false, error: "Missing fileId" };
+  const hookRes = await callDocWebhook({ action: "update", fileId, title, content: markdownOrText });
+  if (hookRes) return hookRes;
+
   const tok = await getGoogleAccessToken();
   if (!tok.ok) return { ok: false, error: tok.error };
 
@@ -132,6 +157,9 @@ export async function updateGoogleDoc(fileId, title, markdownOrText) {
 
 export async function archiveGoogleDoc(fileId, newTitle = "") {
   if (!fileId) return { ok: false, error: "Missing fileId" };
+  const hookRes = await callDocWebhook({ action: "archive", fileId, title: newTitle });
+  if (hookRes) return hookRes;
+
   const tok = await getGoogleAccessToken();
   if (!tok.ok) return { ok: false, error: tok.error };
 

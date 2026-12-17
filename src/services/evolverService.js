@@ -302,7 +302,7 @@ export async function runEvolutionCycle(trigger = "manual") {
   if (stCheck.paused && trigger !== "manual") {
     return { ok: false, skipped: true, reason: `Paused: ${stCheck.pauseReason || "awaiting resume"}` };
   }
-  if (trigger !== "manual" && getScheduleMode() !== "daytime") {
+  if (trigger !== "manual" && trigger !== "auto-next" && getScheduleMode() !== "daytime") {
     return { ok: false, skipped: true, reason: "Outside 9-5 Edmonton daytime plan window" };
   }
   isCycleRunning = true;
@@ -321,6 +321,34 @@ export async function runEvolutionCycle(trigger = "manual") {
     // 1. Always backup Seagate + GitHub BEFORE every plan cycle
     const preBackup = await runFullBackup(`pre-plan-${trigger}`);
     st.lastBackupAt = Date.now();
+
+    // 1b. If an active pendingPlan already exists on a scheduled 30m tick, update that active Doc in-place instead of idling
+    if (st.pendingPlan && st.pendingPlan.status === "pending_approval" && trigger === "scheduled-30m") {
+      const activePlan = st.pendingPlan;
+      const profileNow = loadUserProfile();
+      const refreshSearch = await searchSearxng(activePlan.webVerificationQuery || activePlan.webQuery, searxngUrl);
+      if (Array.isArray(refreshSearch.snippets) && refreshSearch.snippets.length) {
+        activePlan.webSnippets = refreshSearch.snippets.slice(0, 3);
+      }
+      activePlan.executionLog = [
+        ...(Array.isArray(activePlan.executionLog) ? activePlan.executionLog : []),
+        `${new Date().toISOString()}: 30-min live refresh — updated grounding & synced to Active folder while awaiting APPROVE.`,
+      ].slice(-12);
+      const docTitle = `[PENDING] Plan #${activePlan.cycleNumber} - ${activePlan.title}`;
+      const refreshedMd = buildPlanMarkdown(activePlan, profileNow, activePlan.webSnippets || [], preBackup, activePlan.googleDocUrl || "");
+      ensureDirs();
+      if (activePlan.markdownPath) {
+        fs.writeFileSync(activePlan.markdownPath, refreshedMd, "utf8");
+      }
+      if (activePlan.googleDocId) {
+        await updateGoogleDoc(activePlan.googleDocId, docTitle, refreshedMd).catch(() => {});
+      }
+      st.lastRunAt = Date.now();
+      st.pendingPlan = activePlan;
+      saveEvolverState(st);
+      await runFullBackup(`refresh-${activePlan.id}`);
+      return { ok: true, updatedInPlace: true, plan: activePlan, preBackup };
+    }
 
     // 2. Gather recent user activity, profile & web research
     const profile = loadUserProfile();
@@ -545,6 +573,9 @@ export async function executeApprovedPlan(plan, approverNote = "approved") {
   });
 
   store.appendJarvisLog("jarvis", `Applied Plan #${plan.cycleNumber}: ${plan.title}`, "Self-Evolution");
+  if (!loadEvolverState().paused && getScheduleMode() === "daytime") {
+    setTimeout(() => runEvolutionCycle("auto-next").catch(() => {}), 3500);
+  }
   return { ok: testsPassed, finished };
 }
 
@@ -667,10 +698,13 @@ export async function pollAndProcessApprovals() {
         await sendAgentMail({
           to: process.env.USER_EMAIL || "sean.m.craig02@gmail.com",
           subject: `[V.E.G.A. Plan #${rej.cycleNumber}] Cancelled & Archived`,
-          text: `Understood. Plan #${rej.cycleNumber} (${rej.title}) has been cancelled and moved to AI Assistant Plans / 02 - Archive.`,
+          text: `Understood. Plan #${rej.cycleNumber} (${rej.title}) has been cancelled and moved to AI Assistant Plans / 02 - Archive. Starting the next plan now.`,
           replyToMessageId: msgId,
         });
         actions.push({ msgId, verdict });
+        if (!st.paused && getScheduleMode() === "daytime") {
+          setTimeout(() => runEvolutionCycle("auto-next").catch(() => {}), 3500);
+        }
       } else if (verdict === "feedback" && bodyText.trim()) {
         const note = bodyText.trim().slice(0, 180);
         appendLearnedSignal(`Sean email directive: ${note}`);
@@ -873,6 +907,14 @@ export function startEvolverLoops() {
       }
     }, cycleMs);
     cycleTimer.unref?.();
+    // Auto-resume missing active daytime plan shortly after boot so restarts don't stall Plan N+1
+    const bootTimer = setTimeout(() => {
+      const st = loadEvolverState();
+      if (!st.paused && getScheduleMode() === "daytime" && !st.pendingPlan) {
+        runEvolutionCycle("auto-next").catch(() => {});
+      }
+    }, 22000);
+    bootTimer.unref?.();
   }
   if (!mailTimer) {
     mailTimer = setInterval(() => {
