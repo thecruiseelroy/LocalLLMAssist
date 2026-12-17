@@ -69,10 +69,11 @@ export function buildCompactProfileContext() {
   if (!p) return "";
   const name = p.user?.preferredName || "Sean";
   const loc = p.user?.location || "Edmonton, AB";
-  const role = p.career ? `${p.career.role} at ${p.career.company}` : "";
   const interests = [
-    ...(p.interests?.sportsAndFitness || []).slice(0, 1),
-    ...(p.interests?.financeAndMarkets || []).slice(0, 1),
+    ...(p.interests?.sportsAndFitness || []).slice(0, 2),
+    ...(p.interests?.financeAndMarkets || []).slice(0, 2),
+    ...(p.interests?.techAndHome || []).slice(0, 2),
+    ...(p.interests?.lifestyle || []).slice(0, 2),
   ].join("; ");
-  return `User: ${name} (${loc}). Work: ${role}. Interests: ${interests}. Keep answers crisp, Jarvis-grade.`;
+  return `User: ${name} (${loc}). Personal interests ONLY: ${interests}. Strictly NO SEO, NO marketing, NO work or agency topics — build fun personal home-AI/smart-home/hobby upgrades only.`;
 }

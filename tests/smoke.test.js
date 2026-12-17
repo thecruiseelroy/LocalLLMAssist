@@ -3,7 +3,7 @@ import { createServer } from "../src/server.js";
 import { normalizeFactKey, saveFactCache, lookupFactCache, clearFactCache } from "../src/services/factCacheService.js";
 import { dispatchJarvisAction, parseDeterministicCommand } from "../src/services/geminiService.js";
 import { classifyApprovalReply } from "../src/services/agentMailService.js";
-import { getScheduleMode, checkUiDomConsistency, buildPlanMarkdown } from "../src/services/evolverService.js";
+import { getScheduleMode, checkUiDomConsistency, buildPlanMarkdown, isWorkOrSeoContaminated } from "../src/services/evolverService.js";
 import { getEdmontonDateParts } from "../src/services/newsletterService.js";
 import { runGameAgentNightlyStep } from "../src/services/gameAgentService.js";
 
@@ -193,6 +193,8 @@ try {
   assert.equal(scriptRes.status, 200);
   const scriptTxt = await scriptRes.text();
   assert.ok(scriptTxt.includes("function doPost"));
+  assert.equal(isWorkOrSeoContaminated({ title: "Neo Digital SEO Radar", rationale: "marketing briefings" }), true);
+  assert.equal(isWorkOrSeoContaminated({ title: "Bouldering Coach & Movie Night", rationale: "climbing and lighting" }), false);
 
   console.log("ALL_SMOKE_TESTS_PASSED");
 } finally {

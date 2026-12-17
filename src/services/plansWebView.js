@@ -76,7 +76,7 @@ function renderPlanCards(items, isArchive) {
     .map(
       (item) => `<article class="card">
         <div class="card-head">
-          <div class="card-title">${esc(item.fileName)}</div>
+          <div class="card-title">${esc(item.filename || item.fileName)}</div>
           <span class="badge ${isArchive ? "done" : "active"}">${isArchive ? "ARCHIVED" : "ACTIVE"}</span>
         </div>
         <div class="meta">Updated: ${esc(item.updatedAt)}</div>
@@ -143,8 +143,11 @@ export function renderPlansDashboardHtml({ mode, state, active, archive, webhook
   </header>
   <main>
     <section class="panel">
-      <h2>GOOGLE DRIVE AUTONOMOUS SYNC (1-TIME SETUP FOR PI)</h2>
-      <p class="sub" style="margin-bottom:10px">Deploy the Pi's Apps Script bridge once on Google (<a href="/api/google/apps-script" target="_blank" style="color:#70e0ff">view script code</a>), then paste the Web App URL here so the Raspberry Pi itself creates, live-updates during 30-min brainstorms, and archives Google Docs in <strong>AI Assistant Plans</strong>.</p>
+      <h2>GOOGLE DRIVE AUTONOMOUS SYNC (1-TIME 45s SETUP FOR PI)</h2>
+      <p class="sub" style="margin-bottom:10px">Without this URL, the Pi has no permission to update Docs in Google Drive directly (it only saves locally &amp; to Seagate).<br/>
+      <strong>1.</strong> Click <button type="button" id="btnCopyScript">📋 Copy Apps Script Code</button> &nbsp;
+      <strong>2.</strong> Open <a href="https://script.google.com/home/projects/create" target="_blank" style="color:#70e0ff">script.google.com</a> → paste &amp; click <strong>Deploy → New deployment → Web app</strong> (Execute as: <em>Me</em>, Who has access: <em>Anyone</em>). &nbsp;
+      <strong>3.</strong> Paste the <code>/exec</code> URL below and click Save:</p>
       <div class="row">
         <input id="hookUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
         <button class="primary" id="btnSaveHook">Save Drive Webhook URL</button>
@@ -185,6 +188,15 @@ export function renderPlansDashboardHtml({ mode, state, active, archive, webhook
       const r = await post("/api/evolver/check-mail");
       msgEl.textContent = r.ok ? "Checked mail (" + ((r.actions || []).length) + " updates)" : (r.error || "Failed");
       setTimeout(() => location.reload(), 900);
+    });
+    document.getElementById("btnCopyScript")?.addEventListener("click", async () => {
+      try {
+        const txt = await fetch("/api/google/apps-script").then((r) => r.text());
+        await navigator.clipboard.writeText(txt);
+        msgEl.textContent = "Copied Apps Script code ✓ Paste into script.google.com and deploy as Web app (Anyone).";
+      } catch {
+        window.open("/api/google/apps-script", "_blank");
+      }
     });
     document.getElementById("btnSaveHook")?.addEventListener("click", async () => {
       const url = document.getElementById("hookUrl").value.trim();

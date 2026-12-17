@@ -23,9 +23,17 @@ const PLANS_ACTIVE_DIR = path.join(PLANS_DIR, "active");
 const PLANS_ARCHIVE_DIR = path.join(PLANS_DIR, "archive");
 const STATE_FILE = path.join(DATA_DIR, "evolverState.json");
 
-const DEFAULT_CYCLE_MS = 6 * 60 * 1000; // 6 minutes (5 incremental passes = 30 min brainstorming window)
-const DEFAULT_MAIL_POLL_MS = 2 * 60 * 1000; // 2 minutes
-const BRAINSTORM_MAX_PASSES = 5;
+const LOOP_POLL_MS = 60 * 1000; // Check every 1 min
+const BRAINSTORM_STEP_MS = 5 * 60 * 1000; // 5 minutes per incremental pass (~30 min total across 6 passes)
+const DEFAULT_MAIL_POLL_MS = 60 * 1000; // 1 minute
+const BRAINSTORM_MAX_PASSES = 6;
+
+const WORK_SEO_BAN_RE = /\b(seo|neo\s*digital|neodigital|ppc|wordpress|client\s*ecosystem|blind\s*magic|shutter\s*spot|advance\s*blinds|marketing\s*briefing|steepworks|unigrams\.txt|search\s*radar|glm4-flash|agency)\b/i;
+
+export function isWorkOrSeoContaminated(input) {
+  const txt = typeof input === "string" ? input : JSON.stringify(input || "");
+  return WORK_SEO_BAN_RE.test(txt);
+}
 
 let isCycleRunning = false;
 let isPollRunning = false;
@@ -204,7 +212,7 @@ export function buildPlanMarkdown(plan, profile, webSnippets = [], backupRes = n
     `## 4. Technical Architecture & Affected Files`,
     `- **Dynamic Skill Registry:** \`data/learnedSkills.json\` (stores the verified trigger phrases, live search query template, and fallback speech safely outside core code).`,
     `- **Voice & Command Router:** \`src/services/geminiService.js\` (checks approved skill triggers in < 1 ms before falling back to general chat).`,
-    `- **Personal Context:** \`data/userProfile.json\` (keeps Edmonton location, Neo Digital work, climbing gyms, and NVDA/market context ready).`,
+    `- **Personal Context:** \`data/userProfile.json\` (keeps Edmonton location, climbing gyms, smart home scenes, gaming, and NVDA/market context ready).`,
     `- **API & Action Type:** \`${plan.skill?.type || "web_briefing"}\` — Query: \`${plan.skill?.query || plan.webVerificationQuery || "N/A"}\``,
     ``,
     `## 5. Step-by-Step Handoff & Verification Checklist`,
@@ -236,22 +244,24 @@ function buildPlanHtml(plan, docUrl = "") {
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;");
   const stepsHtml = (plan.steps || []).map((s) => `<li>${esc(s)}</li>`).join("");
+  const piBase = (process.env.PI_PUBLIC_URL || "http://192.168.1.76:4111").replace(/\/+$/, "");
   const docBanner = docUrl
-    ? `<p><a href="${esc(docUrl)}" style="display:inline-block;padding:10px 16px;background:#00b7ff;color:#04101c;font-weight:700;text-decoration:none;border-radius:6px;">Open Google Doc Plan</a></p>`
-    : "";
+    ? `<p><a href="${esc(docUrl)}" style="display:inline-block;padding:10px 16px;background:#00b7ff;color:#04101c;font-weight:700;text-decoration:none;border-radius:6px;margin-right:8px;">Open Google Doc Plan</a> <a href="${esc(piBase)}/plans" style="display:inline-block;padding:10px 16px;background:#102a42;color:#70e0ff;font-weight:700;text-decoration:none;border-radius:6px;border:1px solid #2b6b94;">Live Pi Plans Dashboard</a></p>`
+    : `<p><a href="${esc(piBase)}/plans" style="display:inline-block;padding:10px 16px;background:#00b7ff;color:#04101c;font-weight:700;text-decoration:none;border-radius:6px;">Open Live Pi Plans Dashboard</a></p>
+       <p style="background:#2a1b08;border:1px solid #d48806;color:#ffd591;padding:10px 12px;border-radius:6px;font-size:12px;"><strong>Google Drive sync not linked on the Pi yet:</strong> Open <a href="${esc(piBase)}/plans" style="color:#70e0ff;">${esc(piBase)}/plans</a> and follow the 45-second Apps Script setup once so every 5-minute brainstorm revision writes live versions into your Google Doc automatically.</p>`;
   return `
     <div style="font-family:Segoe UI,Arial,sans-serif;max-width:680px;background:#0b1320;color:#e8f4ff;padding:20px;border-radius:10px;border:1px solid #00b7ff;">
-      <h2 style="color:#00e1ff;margin-top:0;">V.E.G.A. Evolution Plan #${plan.cycleNumber}: ${esc(plan.title)}</h2>
-      <p style="color:#8cb4d8;font-size:13px;">Plan ID: <code>${esc(plan.id)}</code> &bull; Model: <code>${esc(plan.modelUsed)}</code></p>
+      <h2 style="color:#00e1ff;margin-top:0;">V.E.G.A. Personal Plan #${plan.cycleNumber}: ${esc(plan.title)}</h2>
+      <p style="color:#8cb4d8;font-size:13px;">Plan ID: <code>${esc(plan.id)}</code> &bull; Passes: <code>${plan.brainstormPass || 1}/${plan.maxBrainstormPasses || BRAINSTORM_MAX_PASSES}</code> &bull; Model: <code>${esc(plan.modelUsed)}</code></p>
       ${docBanner}
-      <h3 style="color:#7dffcf;">Why This Helps Sean</h3>
+      <h3 style="color:#7dffcf;">Why This Is Fun &amp; Useful For Sean</h3>
       <p>${esc(plan.rationale)}</p>
       <h3 style="color:#7dffcf;">Implementation Steps</h3>
       <ol>${stepsHtml}</ol>
       <h3 style="color:#7dffcf;">Proposed Voice Trigger</h3>
       <p><code>${esc((plan.skill?.triggers || []).join(" | "))}</code></p>
       <hr style="border-color:#1e3550;"/>
-      <p><strong>Reply to this email with <code>APPROVE</code></strong> to double-verify via Google/SearXNG + Qwen Coder, run smoke tests, and deploy — or reply <code>REJECT</code> / feedback.</p>
+      <p><strong>Reply to this email with <code>APPROVE</code></strong> to execute &amp; auto-start the next plan — or reply <code>REJECT</code> / feedback.</p>
     </div>
   `;
 }
@@ -328,36 +338,36 @@ export async function runEvolutionCycle(trigger = "manual") {
     const preBackup = await runFullBackup(`pre-plan-${trigger}`);
     st.lastBackupAt = Date.now();
 
-    // 1b. Incremental 30-min Brainstorming (Passes 2..5 every ~6 min) or 30m in-place refresh while awaiting approval
+    // 1b. Incremental 30-min Brainstorming (Passes 2..6 every 5 min) or 30m in-place refresh while awaiting approval
     if (st.pendingPlan && (st.pendingPlan.status === "brainstorming" || st.pendingPlan.status === "pending_approval") && trigger !== "manual") {
-      return await advancePlanBrainstormInternal(st, preBackup);
+      return await advancePlanBrainstormInternal(st, preBackup, trigger);
     }
 
-    // 2. Gather recent user activity, profile & web research
+    // 2. Gather recent personal activity, profile & web research (STRICTLY PERSONAL — NO WORK/SEO)
     const profile = loadUserProfile();
     const recentLogs = (s.jarvisLog || []).slice(-4).map((l) => `${l.role}: ${String(l.text || "").slice(0, 70)}`).join("\n");
     const existingSkills = loadLearnedSkills().map((sk) => sk.title || sk.id).join(", ") || "None yet";
 
     const researchTopics = [
-      "Jarvis style personal AI assistant morning briefing NVDA weather calendar local voice",
-      "Qwen voice assistant proactive climbing workout reminder smart home automation",
-      "local LLM personal memory context grounding SearXNG voice UX improvements",
+      "Jarvis style personal AI assistant morning briefing NVDA weather local voice",
+      "Raspberry Pi smart home lighting scene voice automation movie night gaming mode",
+      "local LLM personal memory bouldering climbing coach music trivia voice assistant",
     ];
     const webQuery = researchTopics[st.cycleCount % researchTopics.length];
     const sr = await searchSearxng(webQuery, searxngUrl);
     const webSnippets = (sr.snippets || []).slice(0, 2);
 
-    // 3. Formulate focused improvement plan using Qwen coder model
+    // 3. Formulate focused personal upgrade plan using Qwen coder model
     const sysPrompt =
-      `You are VEGA architect improving Sean's Pi 5 AI. Return ONLY JSON: ` +
-      `{"title":"short title","rationale":"1-2 sentences","steps":["step 1","step 2"],"webVerificationQuery":"search terms","skill":{"id":"snake_id","title":"Name","triggers":["phrase 1"],"type":"web_briefing","query":"search terms","speech":"reply"}}`;
+      `You are VEGA architect improving Sean's personal Pi 5 home AI. STRICT RULE: Personal & fun home upgrades ONLY (smart lights, TV/gaming mode, climbing/fitness, Edmonton life, NVDA/investing, music/trivia, voice UX). NEVER include SEO, marketing, work, or Neo Digital topics. Return ONLY JSON: ` +
+      `{"title":"short fun title","rationale":"1-2 sentences","steps":["step 1","step 2"],"webVerificationQuery":"search terms","skill":{"id":"snake_id","title":"Name","triggers":["phrase 1"],"type":"web_briefing","query":"search terms","speech":"reply"}}`;
 
     const userPrompt =
       `${buildCompactProfileContext()}\n` +
       `Existing skills: ${existingSkills}\n` +
       `Recent logs:\n${recentLogs || "None"}\n` +
       `Web snippets: ${webSnippets.join(" | ") || "N/A"}\n` +
-      `Propose 1 practical next Jarvis upgrade for Sean.`;
+      `Propose 1 fun, practical personal Jarvis upgrade for Sean (zero work/SEO).`;
 
     const ai = await callQwenCoder(sysPrompt, userPrompt, 280, true);
     let parsedPlan = null;
@@ -366,7 +376,10 @@ export async function runEvolutionCycle(trigger = "manual") {
         const clean = ai.text.replace(/```json|```/gi, "").trim();
         const a = clean.indexOf("{");
         const b = clean.lastIndexOf("}");
-        parsedPlan = JSON.parse(a !== -1 && b > a ? clean.slice(a, b + 1) : clean);
+        const cand = JSON.parse(a !== -1 && b > a ? clean.slice(a, b + 1) : clean);
+        if (!isWorkOrSeoContaminated(cand)) {
+          parsedPlan = cand;
+        }
       } catch {}
     }
 
@@ -410,8 +423,8 @@ export async function runEvolutionCycle(trigger = "manual") {
         },
       },
       {
-        title: "NVDA & Questrade Semiconductor Market Radar",
-        rationale: "Gives Sean an instant spoken snapshot of NVDA price action, semiconductor catalysts, and AI chip news without opening Questrade.",
+        title: "NVDA & Self-Directed Market Catalyst Radar",
+        rationale: "Gives Sean an instant spoken snapshot of NVDA price action, semiconductor catalysts, and AI hardware news without opening a trading app.",
         steps: [
           "Ground live NVDA price/catalyst search syntax via SearXNG.",
           "Register market radar voice commands in data/learnedSkills.json.",
@@ -428,21 +441,39 @@ export async function runEvolutionCycle(trigger = "manual") {
         },
       },
       {
-        title: "Neo Digital AI & Technical SEO Radar",
-        rationale: "Tracks fresh Google Search algorithm updates, Core Web Vitals shifts, and local SEO automation tips tailored to your work at Neo Digital.",
+        title: "Edmonton Weekend, Concerts & Outdoors Adventure Radar",
+        rationale: "Keeps Sean ahead of live concerts, festivals, River Valley trail conditions, and weekend events around Edmonton via one conversational voice command.",
         steps: [
-          "Verify Google Search & SEO update queries against SearXNG.",
-          "Add SEO briefing voice triggers into data/learnedSkills.json.",
+          "Verify live Edmonton events & trail weather search templates via SearXNG.",
+          "Register weekend radar triggers into data/learnedSkills.json.",
           "Verify smoke suite and back up to Seagate + GitHub."
         ],
-        webVerificationQuery: "Google Search algorithm SEO update news this week",
+        webVerificationQuery: "Edmonton events things to do this weekend live weather",
         skill: {
-          id: `seo_radar_${cycleNumber}`,
-          title: "Neo Digital SEO Radar",
-          triggers: ["seo news", "google algorithm update", "seo briefing"],
+          id: `edmonton_fun_${cycleNumber}`,
+          title: "Edmonton Fun & Weekend Radar",
+          triggers: ["whats happening in edmonton", "weekend events", "edmonton fun radar"],
           type: "web_briefing",
-          query: "latest Google Search update and technical SEO news 2026",
-          speech: "Here is the latest Google Search and SEO briefing, Sean.",
+          query: "Edmonton events festivals concerts things to do this weekend",
+          speech: "Checking Edmonton events and weekend highlights for you, Sean.",
+        },
+      },
+      {
+        title: "Cinema, Govee Ambience & Voice Quiz Party Skill",
+        rationale: "Adds an interactive late-night trivia & movie-pick voice briefing backed by live SearXNG trivia/film ratings for entertaining evenings at home.",
+        steps: [
+          "Test fast movie rating and trivia search queries in SearXNG.",
+          "Register movie & trivia triggers in data/learnedSkills.json.",
+          "Validate JSON triggers and push full Seagate + GitHub backups."
+        ],
+        webVerificationQuery: "top trending sci fi movies ratings trivia tonight",
+        skill: {
+          id: `cinema_trivia_${cycleNumber}`,
+          title: "Movie Picks & Trivia Sidekick",
+          triggers: ["movie recommendation", "ask me trivia", "film briefing"],
+          type: "web_briefing",
+          query: "best trending sci fi movies and fun trivia facts",
+          speech: "Here are some top movie picks and trivia for tonight, Sean.",
         },
       },
     ];
@@ -453,12 +484,13 @@ export async function runEvolutionCycle(trigger = "manual") {
       id: planId,
       cycleNumber,
       createdAt: new Date().toISOString(),
+      lastPassAt: Date.now(),
       trigger,
       status: isInstantManual ? "pending_approval" : "brainstorming",
       brainstormPass: isInstantManual ? BRAINSTORM_MAX_PASSES : 1,
       maxBrainstormPasses: BRAINSTORM_MAX_PASSES,
       brainstormNotes: [],
-      modelUsed: ai.ok ? ai.model : "heuristic-fallback",
+      modelUsed: parsedPlan ? ai.model : "personal-fallback",
       webQuery,
       title: parsedPlan?.title || fb.title,
       rationale: parsedPlan?.rationale || fb.rationale,
@@ -468,7 +500,7 @@ export async function runEvolutionCycle(trigger = "manual") {
       executionLog: [
         isInstantManual
           ? `${new Date().toISOString()}: Drafted detailed handoff plan and placed in AI Assistant Plans / 01 - Active & Pending.`
-          : `${new Date().toISOString()}: [Brainstorm Pass 1/${BRAINSTORM_MAX_PASSES}] Started initial draft in Active & Pending. Will refine over 30m before emailing.`,
+          : `${new Date().toISOString()}: [Brainstorm Pass 1/${BRAINSTORM_MAX_PASSES}] Started initial personal draft. Refining every 5m for 30m before emailing Sean.`,
       ],
       webSnippets,
     };
@@ -532,7 +564,7 @@ export async function runEvolutionCycle(trigger = "manual") {
   }
 }
 
-async function advancePlanBrainstormInternal(st, preBackup) {
+async function advancePlanBrainstormInternal(st, preBackup, trigger = "scheduled-tick") {
   const s = store.get();
   const searxngUrl = s.settings.searxngUrl || "http://127.0.0.1:8888";
   const activePlan = st.pendingPlan;
@@ -542,7 +574,7 @@ async function advancePlanBrainstormInternal(st, preBackup) {
 
   if (activePlan.status === "pending_approval") {
     // Already finalized & emailed — refresh grounding gently every ~30m
-    if (Date.now() - (st.lastRunAt || 0) < 25 * 60 * 1000) {
+    if (Date.now() - (st.lastRunAt || 0) < 28 * 60 * 1000) {
       return { ok: true, skipped: true, reason: "Awaiting Sean's reply" };
     }
     const refreshSearch = await searchSearxng(activePlan.webVerificationQuery || activePlan.webQuery, searxngUrl);
@@ -565,24 +597,31 @@ async function advancePlanBrainstormInternal(st, preBackup) {
     return { ok: true, updatedInPlace: true, plan: activePlan };
   }
 
-  // Incremental Brainstorming Passes (2..5) over 30 minutes
+  // Enforce true 5-minute spacing between scheduled brainstorming passes (~30m total for 6 passes)
+  const lastPassTs = Number(activePlan.lastPassAt || Date.parse(activePlan.createdAt) || 0);
+  if (trigger === "scheduled-tick" && Date.now() - lastPassTs < BRAINSTORM_STEP_MS) {
+    return { ok: true, skipped: true, reason: "Waiting for next 5m brainstorm interval" };
+  }
+
+  // Incremental Brainstorming Passes (2..6) over ~30 minutes
   const nextPass = Math.min(maxPasses, curPass + 1);
   const focusAngles = [
-    "architecture & implementation steps",
-    "deep edge-case analysis & alternative voice triggers",
-    "personalization for Sean (Edmonton, Neo Digital SEO, climbing, NVDA)",
+    "initial personal architecture",
+    "smart-home & voice responsiveness",
+    "deep edge-case analysis & natural voice triggers",
+    "personalization for Sean (Edmonton, bouldering, NVDA/investing, gaming & fun — NO work/SEO)",
     "code double-verification, smoke tests & rollback safety",
-    "final executive polish for human review",
+    "final executive polish for Sean's 30-min review",
   ];
   const angle = focusAngles[(nextPass - 1) % focusAngles.length];
-  const researchQ = `${activePlan.webVerificationQuery || activePlan.title} ${nextPass === 2 ? "best practices architecture" : "edge cases"}`;
+  const researchQ = `${activePlan.webVerificationQuery || activePlan.title} ${nextPass === 2 ? "best practices architecture" : "voice UX tips"}`;
   const sr = await searchSearxng(researchQ, searxngUrl);
   if (Array.isArray(sr.snippets) && sr.snippets.length) {
     activePlan.webSnippets = [...new Set([...(activePlan.webSnippets || []), ...sr.snippets.slice(0, 2)])].slice(-4);
   }
 
   const aiRefine = await callQwenCoder(
-    `Refine this AI assistant upgrade plan focusing on "${angle}". Return ONLY JSON: {"rationale":"improved 2-sentence explanation","extraStep":"1 concrete new implementation/verification step","triggers":["trigger 1","trigger 2"]}`,
+    `Refine this PERSONAL home AI upgrade plan focusing on "${angle}". Strictly NO SEO, NO marketing, NO work/Neo Digital. Return ONLY JSON: {"rationale":"improved 2-sentence explanation","extraStep":"1 concrete new implementation/verification step","triggers":["trigger 1","trigger 2"]}`,
     `Title: ${activePlan.title}\nCurrent Rationale: ${activePlan.rationale}\nExisting Steps: ${(activePlan.steps || []).join(" | ")}\nNew Web Data: ${(sr.snippets || []).slice(0, 2).join(" | ")}`,
     170,
     true
@@ -593,17 +632,20 @@ async function advancePlanBrainstormInternal(st, preBackup) {
       const a = clean.indexOf("{");
       const b = clean.lastIndexOf("}");
       const ref = JSON.parse(a !== -1 && b > a ? clean.slice(a, b + 1) : clean);
-      if (ref.rationale) activePlan.rationale = ref.rationale;
-      if (ref.extraStep && !(activePlan.steps || []).includes(ref.extraStep)) {
-        activePlan.steps = [...(activePlan.steps || []), ref.extraStep].slice(0, 6);
-      }
-      if (Array.isArray(ref.triggers) && ref.triggers.length && activePlan.skill) {
-        activePlan.skill.triggers = [...new Set([...(activePlan.skill.triggers || []), ...ref.triggers])].slice(0, 5);
+      if (!isWorkOrSeoContaminated(ref)) {
+        if (ref.rationale) activePlan.rationale = ref.rationale;
+        if (ref.extraStep && !(activePlan.steps || []).includes(ref.extraStep)) {
+          activePlan.steps = [...(activePlan.steps || []), ref.extraStep].slice(0, 6);
+        }
+        if (Array.isArray(ref.triggers) && ref.triggers.length && activePlan.skill) {
+          activePlan.skill.triggers = [...new Set([...(activePlan.skill.triggers || []), ...ref.triggers])].slice(0, 5);
+        }
       }
     } catch {}
   }
 
   activePlan.brainstormPass = nextPass;
+  activePlan.lastPassAt = Date.now();
   const readyToReview = nextPass >= maxPasses;
   activePlan.status = readyToReview ? "pending_approval" : "brainstorming";
   activePlan.executionLog = [
@@ -923,12 +965,68 @@ export async function pollAndProcessApprovals() {
           setTimeout(() => runEvolutionCycle("auto-next").catch(() => {}), 3500);
         }
       } else if (verdict === "feedback" && bodyText.trim()) {
-        const note = bodyText.trim().slice(0, 180);
+        const note = bodyText.trim().slice(0, 220);
         appendLearnedSignal(`Sean email directive: ${note}`);
-        if (st.pendingPlan) {
+        const wantsPivot = /\b(no\s+seo|don'?t\s+do|not\s+work|personal\s+only|scrap|different\s+plan|start\s+over)\b/i.test(note)
+          || isWorkOrSeoContaminated(st.pendingPlan);
+        if (st.pendingPlan && wantsPivot) {
+          const scrapped = {
+            ...st.pendingPlan,
+            status: "rejected",
+            rejectedAt: new Date().toISOString(),
+            executionLog: [
+              ...(Array.isArray(st.pendingPlan.executionLog) ? st.pendingPlan.executionLog : []),
+              `${new Date().toISOString()}: Cancelled per Sean's feedback ("${note.slice(0, 90)}") & pivoting to personal-only plan.`,
+            ],
+          };
+          const scrapTitle = `[CANCELLED] Plan #${scrapped.cycleNumber} - ${scrapped.title}`;
+          const scrapMd = buildPlanMarkdown(scrapped, loadUserProfile(), scrapped.webSnippets || [], null, scrapped.googleDocUrl || "");
+          ensureDirs();
+          const arcPath = path.join(PLANS_ARCHIVE_DIR, `${scrapped.id}.md`);
+          fs.writeFileSync(arcPath, scrapMd, "utf8");
+          if (scrapped.markdownPath && scrapped.markdownPath !== arcPath && fs.existsSync(scrapped.markdownPath)) {
+            try { fs.unlinkSync(scrapped.markdownPath); } catch {}
+          }
+          scrapped.markdownPath = arcPath;
+          if (scrapped.googleDocId) {
+            await updateGoogleDoc(scrapped.googleDocId, scrapTitle, scrapMd).catch(() => {});
+            await archiveGoogleDoc(scrapped.googleDocId, scrapTitle).catch(() => {});
+          }
+          st.history.push(scrapped);
+          st.pendingPlan = null;
+          await sendAgentMail({
+            to: process.env.USER_EMAIL || "sean.m.craig02@gmail.com",
+            subject: `[V.E.G.A.] Scrapped Plan #${scrapped.cycleNumber} — Auto-starting fresh personal plan`,
+            text: `Got it — no SEO or work stuff. Plan #${scrapped.cycleNumber} has been archived and I am immediately auto-starting a 100% personal upgrade plan (30-min brainstorm before final email).`,
+            replyToMessageId: msgId,
+          });
+          actions.push({ msgId, verdict: "pivoted_to_new_personal_plan" });
+          if (!st.paused && getScheduleMode() === "daytime") {
+            setTimeout(() => runEvolutionCycle("auto-next").catch(() => {}), 2500);
+          }
+        } else if (st.pendingPlan) {
+          const rewrite = await callQwenCoder(
+            `Update this personal AI plan to obey Sean's feedback. Keep it fun & personal (NO work/SEO). Return ONLY JSON: {"title":"title","rationale":"updated why","steps":["step 1","step 2","step 3"]}`,
+            `Plan: ${st.pendingPlan.title}\nFeedback: ${note}`,
+            180,
+            true
+          );
+          if (rewrite.ok) {
+            try {
+              const clean = rewrite.text.replace(/```json|```/gi, "").trim();
+              const a = clean.indexOf("{");
+              const b = clean.lastIndexOf("}");
+              const rw = JSON.parse(a !== -1 && b > a ? clean.slice(a, b + 1) : clean);
+              if (!isWorkOrSeoContaminated(rw)) {
+                if (rw.title) st.pendingPlan.title = rw.title;
+                if (rw.rationale) st.pendingPlan.rationale = rw.rationale;
+                if (Array.isArray(rw.steps) && rw.steps.length) st.pendingPlan.steps = rw.steps;
+              }
+            } catch {}
+          }
           st.pendingPlan.executionLog = [
             ...(Array.isArray(st.pendingPlan.executionLog) ? st.pendingPlan.executionLog : []),
-            `${new Date().toISOString()}: Updated with Sean's feedback: "${note}"`,
+            `${new Date().toISOString()}: Rewrote plan with Sean's feedback: "${note}"`,
           ];
           const updatedMd = buildPlanMarkdown(st.pendingPlan, loadUserProfile(), st.pendingPlan.webSnippets || [], null, st.pendingPlan.googleDocUrl || "");
           if (st.pendingPlan.markdownPath) {
@@ -937,8 +1035,8 @@ export async function pollAndProcessApprovals() {
           if (st.pendingPlan.googleDocId) {
             await updateGoogleDoc(st.pendingPlan.googleDocId, `[PENDING] Plan #${st.pendingPlan.cycleNumber} - ${st.pendingPlan.title}`, updatedMd).catch(() => {});
           }
+          actions.push({ msgId, verdict: "saved_feedback_and_rewrote_plan" });
         }
-        actions.push({ msgId, verdict: "saved_feedback_and_updated_plan" });
       }
     }
 
@@ -1113,14 +1211,14 @@ export async function runNightlyQaCycle(trigger = "nightly") {
 
 export function startEvolverLoops() {
   if (process.env.NODE_ENV === "test") return;
-  const cycleMs = Number(process.env.EVOLVER_INTERVAL_MS) || DEFAULT_CYCLE_MS;
+  const cycleMs = Number(process.env.EVOLVER_INTERVAL_MS) || LOOP_POLL_MS;
   const pollMs = Number(process.env.MAIL_POLL_INTERVAL_MS) || DEFAULT_MAIL_POLL_MS;
   if (!cycleTimer) {
     cycleTimer = setInterval(() => {
       if (getScheduleMode() === "daytime") {
-        runEvolutionCycle("scheduled-6m").catch(() => {});
+        runEvolutionCycle("scheduled-tick").catch(() => {});
       } else {
-        // Run nightly QA sweep every ~24m (1 out of 4 6m ticks)
+        // Run nightly QA sweep every ~20m
         const st = loadEvolverState();
         if (Date.now() - (st.lastNightlyAt || 0) >= 20 * 60 * 1000) {
           runNightlyQaCycle("nightly-auto").catch(() => {});
