@@ -178,6 +178,22 @@ try {
   assert.ok(sampleMd.includes("## 3. How It Works"));
   assert.ok(sampleMd.includes("## 8. Live Status & Handoff Log"));
 
+  // 12. Pi-native Plans dashboard, JSON feed & Apps Script bridge
+  const plansHtmlRes = await fetch(`${base}/plans`);
+  assert.equal(plansHtmlRes.status, 200);
+  const plansHtml = await plansHtmlRes.text();
+  assert.ok(plansHtml.includes("V.E.G.A. AUTONOMOUS HANDOFF PLANS"));
+  const plansApiRes = await fetch(`${base}/api/plans`);
+  assert.equal(plansApiRes.status, 200);
+  const plansJson = await plansApiRes.json();
+  assert.equal(plansJson.ok, true);
+  assert.equal(Array.isArray(plansJson.active), true);
+  assert.equal(Array.isArray(plansJson.archive), true);
+  const scriptRes = await fetch(`${base}/api/google/apps-script`);
+  assert.equal(scriptRes.status, 200);
+  const scriptTxt = await scriptRes.text();
+  assert.ok(scriptTxt.includes("function doPost"));
+
   console.log("ALL_SMOKE_TESTS_PASSED");
 } finally {
   server.close();

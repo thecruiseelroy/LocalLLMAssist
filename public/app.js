@@ -380,7 +380,9 @@ async function renderSystemTelemetry() {
         evEl.textContent = paused
           ? `PAUSED (${ev?.state?.pauseReason || "by user"}) • ${modeTag}`
           : p
-            ? `${modeTag} • Pending #${p.cycleNumber}: ${p.title}`
+            ? p.status === "brainstorming"
+              ? `${modeTag} • BRAINSTORM ${p.brainstormPass || 1}/${p.maxBrainstormPasses || 5} #${p.cycleNumber}: ${p.title}`
+              : `${modeTag} • Pending #${p.cycleNumber}: ${p.title}`
             : `${modeTag} • Plans: ${cnt} • Nightly Smoke: ${nPass}/${nRuns}`;
       }).catch(() => {});
     }
@@ -403,6 +405,8 @@ async function renderSystemTelemetry() {
     document.getElementById("cfgModel").value = s.geminiModel || "gemini-4-hydrogen";
     document.getElementById("cfgSteamHost").value = s.steamPcHost || "";
     document.getElementById("cfgSteamPin").value = s.steamPin || "505050";
+    const gw = document.getElementById("cfgGoogleWebhook");
+    if (gw) gw.value = s.googleDocWebhookUrl || "";
     const wsBtn = document.getElementById("btnCfgWebSearch");
     if (wsBtn) {
       const wsOn = Boolean(s.webSearchEnabled ?? true);
@@ -917,6 +921,7 @@ async function saveAllConfig() {
     steamPcHost: document.getElementById("cfgSteamHost").value,
     steamPin: document.getElementById("cfgSteamPin").value,
     nestProjectId: document.getElementById("cfgNestProject").value,
+    googleDocWebhookUrl: document.getElementById("cfgGoogleWebhook")?.value || "",
   });
   document.getElementById("saveMsg").textContent = "Saved to persistent storage ✓";
   await refreshState();
@@ -930,6 +935,9 @@ document.getElementById("btnEvolverRun")?.addEventListener("click", async () => 
   const r = await api("/api/evolver/run", "POST", {}, 60000);
   document.getElementById("saveMsg").textContent = r.ok ? `Plan #${r.plan?.cycleNumber} emailed ✓` : (r.error || r.reason || "Skipped");
   renderSystemTelemetry();
+});
+document.getElementById("btnOpenPlans")?.addEventListener("click", () => {
+  window.open("/plans", "_blank");
 });
 document.getElementById("btnEvolverMail")?.addEventListener("click", async () => {
   document.getElementById("saveMsg").textContent = "Checking AgentMail approvals...";

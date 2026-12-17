@@ -23,8 +23,9 @@ const PLANS_ACTIVE_DIR = path.join(PLANS_DIR, "active");
 const PLANS_ARCHIVE_DIR = path.join(PLANS_DIR, "archive");
 const STATE_FILE = path.join(DATA_DIR, "evolverState.json");
 
-const DEFAULT_CYCLE_MS = 30 * 60 * 1000; // 30 minutes
+const DEFAULT_CYCLE_MS = 6 * 60 * 1000; // 6 minutes (5 incremental passes = 30 min brainstorming window)
 const DEFAULT_MAIL_POLL_MS = 2 * 60 * 1000; // 2 minutes
+const BRAINSTORM_MAX_PASSES = 5;
 
 let isCycleRunning = false;
 let isPollRunning = false;
@@ -166,8 +167,13 @@ export function buildPlanMarkdown(plan, profile, webSnippets = [], backupRes = n
         ? "ARCHIVED - CANCELLED"
         : plan.status === "verified_with_warnings"
           ? "ARCHIVED - DEPLOYED WITH WARNINGS"
-          : "ACTIVE - PENDING SEAN'S APPROVAL";
-  const folderName = plan.status === "pending_approval" ? "AI Assistant Plans / 01 - Active & Pending" : "AI Assistant Plans / 02 - Archive";
+          : plan.status === "brainstorming"
+            ? `BRAINSTORMING PASS ${plan.brainstormPass || 1}/${plan.maxBrainstormPasses || BRAINSTORM_MAX_PASSES}`
+            : "READY FOR REVIEW - PENDING SEAN'S APPROVAL";
+  const folderName =
+    plan.status === "pending_approval" || plan.status === "brainstorming"
+      ? "AI Assistant Plans / 01 - Active & Pending"
+      : "AI Assistant Plans / 02 - Archive";
   const logEntries = Array.isArray(plan.executionLog) && plan.executionLog.length
     ? plan.executionLog.map((e) => `- ${e}`)
     : [`- ${plan.createdAt}: Drafted handoff plan and queued for Sean's email review.`];
@@ -322,32 +328,9 @@ export async function runEvolutionCycle(trigger = "manual") {
     const preBackup = await runFullBackup(`pre-plan-${trigger}`);
     st.lastBackupAt = Date.now();
 
-    // 1b. If an active pendingPlan already exists on a scheduled 30m tick, update that active Doc in-place instead of idling
-    if (st.pendingPlan && st.pendingPlan.status === "pending_approval" && trigger === "scheduled-30m") {
-      const activePlan = st.pendingPlan;
-      const profileNow = loadUserProfile();
-      const refreshSearch = await searchSearxng(activePlan.webVerificationQuery || activePlan.webQuery, searxngUrl);
-      if (Array.isArray(refreshSearch.snippets) && refreshSearch.snippets.length) {
-        activePlan.webSnippets = refreshSearch.snippets.slice(0, 3);
-      }
-      activePlan.executionLog = [
-        ...(Array.isArray(activePlan.executionLog) ? activePlan.executionLog : []),
-        `${new Date().toISOString()}: 30-min live refresh — updated grounding & synced to Active folder while awaiting APPROVE.`,
-      ].slice(-12);
-      const docTitle = `[PENDING] Plan #${activePlan.cycleNumber} - ${activePlan.title}`;
-      const refreshedMd = buildPlanMarkdown(activePlan, profileNow, activePlan.webSnippets || [], preBackup, activePlan.googleDocUrl || "");
-      ensureDirs();
-      if (activePlan.markdownPath) {
-        fs.writeFileSync(activePlan.markdownPath, refreshedMd, "utf8");
-      }
-      if (activePlan.googleDocId) {
-        await updateGoogleDoc(activePlan.googleDocId, docTitle, refreshedMd).catch(() => {});
-      }
-      st.lastRunAt = Date.now();
-      st.pendingPlan = activePlan;
-      saveEvolverState(st);
-      await runFullBackup(`refresh-${activePlan.id}`);
-      return { ok: true, updatedInPlace: true, plan: activePlan, preBackup };
+    // 1b. Incremental 30-min Brainstorming (Passes 2..5 every ~6 min) or 30m in-place refresh while awaiting approval
+    if (st.pendingPlan && (st.pendingPlan.status === "brainstorming" || st.pendingPlan.status === "pending_approval") && trigger !== "manual") {
+      return await advancePlanBrainstormInternal(st, preBackup);
     }
 
     // 2. Gather recent user activity, profile & web research
@@ -465,12 +448,16 @@ export async function runEvolutionCycle(trigger = "manual") {
     ];
     const fb = FALLBACK_CATALOG[cycleNumber % FALLBACK_CATALOG.length];
 
+    const isInstantManual = trigger === "manual";
     const plan = {
       id: planId,
       cycleNumber,
       createdAt: new Date().toISOString(),
       trigger,
-      status: "pending_approval",
+      status: isInstantManual ? "pending_approval" : "brainstorming",
+      brainstormPass: isInstantManual ? BRAINSTORM_MAX_PASSES : 1,
+      maxBrainstormPasses: BRAINSTORM_MAX_PASSES,
+      brainstormNotes: [],
       modelUsed: ai.ok ? ai.model : "heuristic-fallback",
       webQuery,
       title: parsedPlan?.title || fb.title,
@@ -478,11 +465,17 @@ export async function runEvolutionCycle(trigger = "manual") {
       steps: Array.isArray(parsedPlan?.steps) && parsedPlan.steps.length ? parsedPlan.steps : fb.steps,
       webVerificationQuery: parsedPlan?.webVerificationQuery || fb.webVerificationQuery,
       skill: parsedPlan?.skill || fb.skill,
-      executionLog: [`${new Date().toISOString()}: Drafted detailed handoff plan and placed in AI Assistant Plans / 01 - Active & Pending.`],
+      executionLog: [
+        isInstantManual
+          ? `${new Date().toISOString()}: Drafted detailed handoff plan and placed in AI Assistant Plans / 01 - Active & Pending.`
+          : `${new Date().toISOString()}: [Brainstorm Pass 1/${BRAINSTORM_MAX_PASSES}] Started initial draft in Active & Pending. Will refine over 30m before emailing.`,
+      ],
       webSnippets,
     };
 
-    const docTitle = `[PENDING] Plan #${cycleNumber} - ${plan.title}`;
+    const docTitle = isInstantManual
+      ? `[PENDING] Plan #${cycleNumber} - ${plan.title}`
+      : `[BRAINSTORM 1/${BRAINSTORM_MAX_PASSES}] Plan #${cycleNumber} - ${plan.title}`;
     const tempMd = buildPlanMarkdown(plan, profile, webSnippets, preBackup, "");
     const docRes = await createGoogleDoc(docTitle, tempMd);
     const docUrl = docRes.ok ? docRes.url : "";
@@ -498,34 +491,38 @@ export async function runEvolutionCycle(trigger = "manual") {
       await updateGoogleDoc(plan.googleDocId, docTitle, finalMd).catch(() => {});
     }
 
-    // 4. Email plan to Sean via AgentMail with approval instructions
-    const emailRes = await sendAgentMail({
-      to: process.env.USER_EMAIL || "sean.m.craig02@gmail.com",
-      subject: `[V.E.G.A. Plan #${cycleNumber}] ${plan.title} — Reply APPROVE to execute`,
-      text: finalMd,
-      html: buildPlanHtml(plan, docUrl),
-      attachments: [
-        {
-          filename: `${planId}.md`,
-          content_type: "text/markdown",
-          content: Buffer.from(finalMd, "utf8").toString("base64"),
-        },
-      ],
-    });
-
-    plan.emailSent = emailRes.ok;
-    plan.emailMessageId = emailRes.message_id || "";
-    plan.emailThreadId = emailRes.thread_id || "";
-    plan.sentAt = Date.now();
-    if (!emailRes.ok) plan.emailError = emailRes.error;
+    if (isInstantManual) {
+      // Manual button sends email immediately
+      const emailRes = await sendAgentMail({
+        to: process.env.USER_EMAIL || "sean.m.craig02@gmail.com",
+        subject: `[V.E.G.A. Plan #${cycleNumber}] ${plan.title} — Reply APPROVE to execute`,
+        text: finalMd,
+        html: buildPlanHtml(plan, docUrl),
+        attachments: [
+          {
+            filename: `${planId}.md`,
+            content_type: "text/markdown",
+            content: Buffer.from(finalMd, "utf8").toString("base64"),
+          },
+        ],
+      });
+      plan.emailSent = emailRes.ok;
+      plan.emailMessageId = emailRes.message_id || "";
+      plan.emailThreadId = emailRes.thread_id || "";
+      plan.sentAt = Date.now();
+      if (!emailRes.ok) plan.emailError = emailRes.error;
+    } else {
+      plan.emailSent = false;
+    }
 
     st.cycleCount = cycleNumber;
     st.lastRunAt = Date.now();
     st.pendingPlan = plan;
     st.lastError = "";
     saveEvolverState(st);
+    await runFullBackup(`plan-${cycleNumber}-pass-${plan.brainstormPass}`);
 
-    return { ok: true, plan, preBackup, googleDoc: docRes, email: emailRes };
+    return { ok: true, plan, preBackup, googleDoc: docRes };
   } catch (err) {
     st.lastError = err.message;
     saveEvolverState(st);
@@ -533,6 +530,165 @@ export async function runEvolutionCycle(trigger = "manual") {
   } finally {
     isCycleRunning = false;
   }
+}
+
+async function advancePlanBrainstormInternal(st, preBackup) {
+  const s = store.get();
+  const searxngUrl = s.settings.searxngUrl || "http://127.0.0.1:8888";
+  const activePlan = st.pendingPlan;
+  const profileNow = loadUserProfile();
+  const maxPasses = activePlan.maxBrainstormPasses || BRAINSTORM_MAX_PASSES;
+  const curPass = Number(activePlan.brainstormPass || 1);
+
+  if (activePlan.status === "pending_approval") {
+    // Already finalized & emailed — refresh grounding gently every ~30m
+    if (Date.now() - (st.lastRunAt || 0) < 25 * 60 * 1000) {
+      return { ok: true, skipped: true, reason: "Awaiting Sean's reply" };
+    }
+    const refreshSearch = await searchSearxng(activePlan.webVerificationQuery || activePlan.webQuery, searxngUrl);
+    if (Array.isArray(refreshSearch.snippets) && refreshSearch.snippets.length) {
+      activePlan.webSnippets = refreshSearch.snippets.slice(0, 3);
+    }
+    activePlan.executionLog = [
+      ...(Array.isArray(activePlan.executionLog) ? activePlan.executionLog : []),
+      `${new Date().toISOString()}: Refreshed live grounding & synced while awaiting Sean's feedback.`,
+    ].slice(-15);
+    const refreshedMd = buildPlanMarkdown(activePlan, profileNow, activePlan.webSnippets || [], preBackup, activePlan.googleDocUrl || "");
+    if (activePlan.markdownPath) fs.writeFileSync(activePlan.markdownPath, refreshedMd, "utf8");
+    if (activePlan.googleDocId) {
+      await updateGoogleDoc(activePlan.googleDocId, `[PENDING] Plan #${activePlan.cycleNumber} - ${activePlan.title}`, refreshedMd).catch(() => {});
+    }
+    st.lastRunAt = Date.now();
+    st.pendingPlan = activePlan;
+    saveEvolverState(st);
+    await runFullBackup(`refresh-${activePlan.id}`);
+    return { ok: true, updatedInPlace: true, plan: activePlan };
+  }
+
+  // Incremental Brainstorming Passes (2..5) over 30 minutes
+  const nextPass = Math.min(maxPasses, curPass + 1);
+  const focusAngles = [
+    "architecture & implementation steps",
+    "deep edge-case analysis & alternative voice triggers",
+    "personalization for Sean (Edmonton, Neo Digital SEO, climbing, NVDA)",
+    "code double-verification, smoke tests & rollback safety",
+    "final executive polish for human review",
+  ];
+  const angle = focusAngles[(nextPass - 1) % focusAngles.length];
+  const researchQ = `${activePlan.webVerificationQuery || activePlan.title} ${nextPass === 2 ? "best practices architecture" : "edge cases"}`;
+  const sr = await searchSearxng(researchQ, searxngUrl);
+  if (Array.isArray(sr.snippets) && sr.snippets.length) {
+    activePlan.webSnippets = [...new Set([...(activePlan.webSnippets || []), ...sr.snippets.slice(0, 2)])].slice(-4);
+  }
+
+  const aiRefine = await callQwenCoder(
+    `Refine this AI assistant upgrade plan focusing on "${angle}". Return ONLY JSON: {"rationale":"improved 2-sentence explanation","extraStep":"1 concrete new implementation/verification step","triggers":["trigger 1","trigger 2"]}`,
+    `Title: ${activePlan.title}\nCurrent Rationale: ${activePlan.rationale}\nExisting Steps: ${(activePlan.steps || []).join(" | ")}\nNew Web Data: ${(sr.snippets || []).slice(0, 2).join(" | ")}`,
+    170,
+    true
+  );
+  if (aiRefine.ok) {
+    try {
+      const clean = aiRefine.text.replace(/```json|```/gi, "").trim();
+      const a = clean.indexOf("{");
+      const b = clean.lastIndexOf("}");
+      const ref = JSON.parse(a !== -1 && b > a ? clean.slice(a, b + 1) : clean);
+      if (ref.rationale) activePlan.rationale = ref.rationale;
+      if (ref.extraStep && !(activePlan.steps || []).includes(ref.extraStep)) {
+        activePlan.steps = [...(activePlan.steps || []), ref.extraStep].slice(0, 6);
+      }
+      if (Array.isArray(ref.triggers) && ref.triggers.length && activePlan.skill) {
+        activePlan.skill.triggers = [...new Set([...(activePlan.skill.triggers || []), ...ref.triggers])].slice(0, 5);
+      }
+    } catch {}
+  }
+
+  activePlan.brainstormPass = nextPass;
+  const readyToReview = nextPass >= maxPasses;
+  activePlan.status = readyToReview ? "pending_approval" : "brainstorming";
+  activePlan.executionLog = [
+    ...(Array.isArray(activePlan.executionLog) ? activePlan.executionLog : []),
+    `${new Date().toISOString()}: [Brainstorm Pass ${nextPass}/${maxPasses}] Refined ${angle}${readyToReview ? " — Ready for Sean's review & emailed!" : " and updated live Doc."}`,
+  ].slice(-15);
+
+  const docTitle = readyToReview
+    ? `[PENDING] Plan #${activePlan.cycleNumber} - ${activePlan.title}`
+    : `[BRAINSTORM ${nextPass}/${maxPasses}] Plan #${activePlan.cycleNumber} - ${activePlan.title}`;
+  const updatedMd = buildPlanMarkdown(activePlan, profileNow, activePlan.webSnippets || [], preBackup, activePlan.googleDocUrl || "");
+  ensureDirs();
+  if (activePlan.markdownPath) fs.writeFileSync(activePlan.markdownPath, updatedMd, "utf8");
+  if (activePlan.googleDocId) {
+    await updateGoogleDoc(activePlan.googleDocId, docTitle, updatedMd).catch(() => {});
+  } else {
+    const cr = await createGoogleDoc(docTitle, updatedMd).catch(() => ({ ok: false }));
+    if (cr.ok) {
+      activePlan.googleDocId = cr.fileId;
+      activePlan.googleDocUrl = cr.url;
+    }
+  }
+
+  if (readyToReview && !activePlan.emailSent) {
+    const emailRes = await sendAgentMail({
+      to: process.env.USER_EMAIL || "sean.m.craig02@gmail.com",
+      subject: `[V.E.G.A. Plan #${activePlan.cycleNumber} Ready] ${activePlan.title} — What do you think?`,
+      text: `I spent 30 minutes researching and refining this plan (${maxPasses} passes). What do you think?\n\n${updatedMd}`,
+      html: buildPlanHtml(activePlan, activePlan.googleDocUrl || ""),
+      attachments: [
+        {
+          filename: `${activePlan.id}.md`,
+          content_type: "text/markdown",
+          content: Buffer.from(updatedMd, "utf8").toString("base64"),
+        },
+      ],
+    });
+    activePlan.emailSent = emailRes.ok;
+    activePlan.emailMessageId = emailRes.message_id || "";
+    activePlan.emailThreadId = emailRes.thread_id || "";
+    activePlan.sentAt = Date.now();
+  }
+
+  st.lastRunAt = Date.now();
+  st.pendingPlan = activePlan;
+  saveEvolverState(st);
+  await runFullBackup(`brainstorm-${activePlan.id}-p${nextPass}`);
+  return { ok: true, pass: nextPass, maxPasses, readyToReview, plan: activePlan };
+}
+
+export async function advancePlanBrainstorm() {
+  if (isCycleRunning) return { ok: false, skipped: true, reason: "Cycle busy" };
+  isCycleRunning = true;
+  try {
+    const st = loadEvolverState();
+    if (!st.pendingPlan) return await runEvolutionCycle("scheduled-6m");
+    const preBackup = await runFullBackup(`pre-brainstorm-${st.pendingPlan.id}`);
+    return await advancePlanBrainstormInternal(st, preBackup);
+  } finally {
+    isCycleRunning = false;
+  }
+}
+
+export function listAllPlans() {
+  ensureDirs();
+  const readDirMd = (dir) =>
+    fs.existsSync(dir)
+      ? fs
+          .readdirSync(dir)
+          .filter((f) => f.endsWith(".md"))
+          .map((f) => {
+            const p = path.join(dir, f);
+            const stat = fs.statSync(p);
+            return {
+              filename: f,
+              updatedAt: stat.mtime.toISOString(),
+              content: fs.readFileSync(p, "utf8"),
+            };
+          })
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      : [];
+  return {
+    active: readDirMd(PLANS_ACTIVE_DIR),
+    archive: readDirMd(PLANS_ARCHIVE_DIR),
+  };
 }
 
 export async function executeApprovedPlan(plan, approverNote = "approved") {
@@ -962,9 +1118,13 @@ export function startEvolverLoops() {
   if (!cycleTimer) {
     cycleTimer = setInterval(() => {
       if (getScheduleMode() === "daytime") {
-        runEvolutionCycle("scheduled-30m").catch(() => {});
+        runEvolutionCycle("scheduled-6m").catch(() => {});
       } else {
-        runNightlyQaCycle("nightly-auto").catch(() => {});
+        // Run nightly QA sweep every ~24m (1 out of 4 6m ticks)
+        const st = loadEvolverState();
+        if (Date.now() - (st.lastNightlyAt || 0) >= 20 * 60 * 1000) {
+          runNightlyQaCycle("nightly-auto").catch(() => {});
+        }
       }
     }, cycleMs);
     cycleTimer.unref?.();

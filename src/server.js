@@ -12,7 +12,8 @@ import { controlThermostat, refreshThermostat } from "./services/climateService.
 import { connectSteam, submitSteamPin, steamHealth } from "./services/steamService.js";
 import { runJarvisCommand, generatePrimeCurator, prewarmOllama, checkOllamaHealth, checkVoiceHealth, checkSearxngHealth } from "./services/geminiService.js";
 import { getSystemDevices, setAudioSink, setAudioVolume, scanBluetoothDevices, runBluetoothAction } from "./services/systemDevices.js";
-import { loadEvolverState, setEvolverPaused, getScheduleMode, getEdmontonHour, runEvolutionCycle, runNightlyQaCycle, pollAndProcessApprovals, executeApprovedPlan, startEvolverLoops } from "./services/evolverService.js";
+import { loadEvolverState, setEvolverPaused, getScheduleMode, getEdmontonHour, runEvolutionCycle, advancePlanBrainstorm, listAllPlans, runNightlyQaCycle, pollAndProcessApprovals, executeApprovedPlan, startEvolverLoops } from "./services/evolverService.js";
+import { APPS_SCRIPT_BRIDGE, renderPlansDashboardHtml } from "./services/plansWebView.js";
 import { runFullBackup } from "./services/backupService.js";
 import { loadUserProfile, loadLearnedSkills } from "./services/profileService.js";
 import { searchYouTubeVideos, getCuratedVideosForSean } from "./services/youtubeService.js";
@@ -468,6 +469,27 @@ export function createServer() {
       if (req.method === "POST" && pathname === "/api/evolver/run") {
         return sendJson(res, 200, await runEvolutionCycle("manual"));
       }
+      if (req.method === "POST" && pathname === "/api/evolver/brainstorm") {
+        return sendJson(res, 200, await advancePlanBrainstorm("manual-pass"));
+      }
+      if (req.method === "GET" && pathname === "/api/plans") {
+        return sendJson(res, 200, { ok: true, mode: getScheduleMode(), state: loadEvolverState(), ...listAllPlans() });
+      }
+      if (req.method === "GET" && pathname === "/api/google/apps-script") {
+        res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*" });
+        return res.end(APPS_SCRIPT_BRIDGE);
+      }
+      if (req.method === "GET" && pathname === "/plans") {
+        const s = store.get().settings || {};
+        const html = renderPlansDashboardHtml({
+          mode: getScheduleMode(),
+          state: loadEvolverState(),
+          ...listAllPlans(),
+          webhookConfigured: Boolean(process.env.GOOGLE_DOC_WEBHOOK_URL || s.googleDocWebhookUrl),
+        });
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        return res.end(html);
+      }
       if (req.method === "POST" && pathname === "/api/evolver/nightly") {
         return sendJson(res, 200, await runNightlyQaCycle("manual"));
       }
@@ -527,6 +549,7 @@ export function createServer() {
           ttsEnabled: s.settings.ttsEnabled,
           faceTheme: s.settings.faceTheme || "bmo",
           nestProjectId: s.nestOAuth.projectId,
+          googleDocWebhookUrl: s.settings.googleDocWebhookUrl || "",
         });
       }
       if (req.method === "POST" && pathname === "/api/settings") {
@@ -570,6 +593,7 @@ export function createServer() {
         }
         if (typeof body.steamPin === "string" && body.steamPin.trim()) s.settings.steamPin = body.steamPin.trim();
         if (typeof body.ttsEnabled === "boolean") s.settings.ttsEnabled = body.ttsEnabled;
+        if (typeof body.googleDocWebhookUrl === "string") s.settings.googleDocWebhookUrl = body.googleDocWebhookUrl.trim();
         if (typeof body.nestProjectId === "string") s.nestOAuth.projectId = body.nestProjectId.trim();
         if (typeof body.nestClientId === "string") s.nestOAuth.clientId = body.nestClientId.trim();
         if (typeof body.nestClientSecret === "string") s.nestOAuth.clientSecret = body.nestClientSecret.trim();

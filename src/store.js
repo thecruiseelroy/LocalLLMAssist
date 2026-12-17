@@ -220,6 +220,7 @@ function createInitialState() {
       faceTheme: "vega",
       volumeLockEnabled: false,
       lockedVolumePercent: 100,
+      googleDocWebhookUrl: process.env.GOOGLE_DOC_WEBHOOK_URL || "",
     },
     jarvisLog: [
       {
@@ -262,6 +263,7 @@ class StateStore {
           ollamaModel: parsed.settings?.ollamaModel || initial.settings.ollamaModel,
           voiceDaemonUrl: parsed.settings?.voiceDaemonUrl || initial.settings.voiceDaemonUrl,
           searxngUrl: parsed.settings?.searxngUrl || initial.settings.searxngUrl,
+          googleDocWebhookUrl: parsed.settings?.googleDocWebhookUrl || initial.settings.googleDocWebhookUrl,
         },
       };
     } catch {
