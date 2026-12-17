@@ -3,7 +3,7 @@ import { createServer } from "../src/server.js";
 import { normalizeFactKey, saveFactCache, lookupFactCache, clearFactCache } from "../src/services/factCacheService.js";
 import { dispatchJarvisAction, parseDeterministicCommand } from "../src/services/geminiService.js";
 import { classifyApprovalReply } from "../src/services/agentMailService.js";
-import { getScheduleMode, checkUiDomConsistency } from "../src/services/evolverService.js";
+import { getScheduleMode, checkUiDomConsistency, buildPlanMarkdown } from "../src/services/evolverService.js";
 import { getEdmontonDateParts } from "../src/services/newsletterService.js";
 import { runGameAgentNightlyStep } from "../src/services/gameAgentService.js";
 
@@ -158,6 +158,25 @@ try {
   assert.equal(gameRes.status, 200);
   const gameHtml = await gameRes.text();
   assert.ok(gameHtml.includes("gameCanvas"));
+
+  // 11. Detailed human-readable handoff plan formatter
+  const sampleMd = buildPlanMarkdown(
+    {
+      id: "plan-test",
+      cycleNumber: 9,
+      createdAt: "2026-12-17T20:00:00Z",
+      status: "pending_approval",
+      title: "Sample Handoff",
+      rationale: "Detailed clarity for Sean.",
+      steps: ["Inspect logs", "Verify tests"],
+      skill: { triggers: ["sample test"], type: "web_briefing", query: "edmonton weather" },
+    },
+    { user: { name: "Sean Craig", location: "Edmonton, AB" } },
+    ["Sample snippet"]
+  );
+  assert.ok(sampleMd.includes("## 1. Executive Summary"));
+  assert.ok(sampleMd.includes("## 3. How It Works"));
+  assert.ok(sampleMd.includes("## 8. Live Status & Handoff Log"));
 
   console.log("ALL_SMOKE_TESTS_PASSED");
 } finally {

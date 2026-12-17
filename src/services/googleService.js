@@ -7,6 +7,8 @@ function getGoogleCreds() {
     clientSecret: process.env.GOOGLE_CLIENT_SECRET || s.googleClientSecret || "",
     refreshToken: process.env.GOOGLE_REFRESH_TOKEN || s.googleRefreshToken || "",
     plansFolderId: process.env.GOOGLE_PLANS_FOLDER_ID || s.googlePlansFolderId || "",
+    activeFolderId: process.env.GOOGLE_PLANS_ACTIVE_FOLDER_ID || process.env.GOOGLE_PLANS_FOLDER_ID || s.googlePlansFolderId || "",
+    archiveFolderId: process.env.GOOGLE_PLANS_ARCHIVE_FOLDER_ID || "",
   };
 }
 
@@ -38,37 +40,41 @@ export async function getGoogleAccessToken() {
   }
 }
 
-export async function createGoogleDoc(title, markdownOrText) {
-  const tok = await getGoogleAccessToken();
-  if (!tok.ok) return { ok: false, error: tok.error };
-
-  const { plansFolderId } = getGoogleCreds();
-  const boundary = `vega_${Date.now()}`;
-  const metadata = {
-    name: String(title || "V.E.G.A. Evolution Plan"),
-    mimeType: "application/vnd.google-apps.document",
-  };
-  if (plansFolderId) metadata.parents = [plansFolderId];
-
-  const body =
+function buildMultipartDocBody(boundary, metadata, content) {
+  return (
     `--${boundary}\r\n` +
     `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
     `${JSON.stringify(metadata)}\r\n` +
     `--${boundary}\r\n` +
     `Content-Type: text/plain; charset=UTF-8\r\n\r\n` +
-    `${String(markdownOrText || "")}\r\n` +
-    `--${boundary}--`;
+    `${String(content || "")}\r\n` +
+    `--${boundary}--`
+  );
+}
+
+export async function createGoogleDoc(title, markdownOrText, parentIdOverride = "") {
+  const tok = await getGoogleAccessToken();
+  if (!tok.ok) return { ok: false, error: tok.error };
+
+  const { activeFolderId } = getGoogleCreds();
+  const folderId = parentIdOverride || activeFolderId;
+  const boundary = `vega_${Date.now()}`;
+  const metadata = {
+    name: String(title || "AI Assistant Handoff Plan"),
+    mimeType: "application/vnd.google-apps.document",
+  };
+  if (folderId) metadata.parents = [folderId];
 
   try {
     const resp = await fetch(
-      "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink",
+      "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink,parents",
       {
         method: "POST",
         headers: {
           Authorization: `Bearer ${tok.accessToken}`,
           "Content-Type": `multipart/related; boundary=${boundary}`,
         },
-        body,
+        body: buildMultipartDocBody(boundary, metadata, markdownOrText),
         signal: AbortSignal.timeout(15000),
       }
     );
@@ -80,8 +86,82 @@ export async function createGoogleDoc(title, markdownOrText) {
       ok: true,
       fileId: data.id,
       name: data.name,
+      parents: data.parents || [],
       url: data.webViewLink || `https://docs.google.com/document/d/${data.id}/edit`,
     };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+}
+
+export async function updateGoogleDoc(fileId, title, markdownOrText) {
+  if (!fileId) return { ok: false, error: "Missing fileId" };
+  const tok = await getGoogleAccessToken();
+  if (!tok.ok) return { ok: false, error: tok.error };
+
+  const boundary = `vega_upd_${Date.now()}`;
+  const metadata = title ? { name: String(title) } : {};
+
+  try {
+    const resp = await fetch(
+      `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(fileId)}?uploadType=multipart&fields=id,name,webViewLink`,
+      {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${tok.accessToken}`,
+          "Content-Type": `multipart/related; boundary=${boundary}`,
+        },
+        body: buildMultipartDocBody(boundary, metadata, markdownOrText),
+        signal: AbortSignal.timeout(15000),
+      }
+    );
+    const data = await resp.json();
+    if (!resp.ok || !data.id) {
+      return { ok: false, error: data.error?.message || `Drive PATCH HTTP ${resp.status}` };
+    }
+    return {
+      ok: true,
+      fileId: data.id,
+      name: data.name,
+      url: data.webViewLink || `https://docs.google.com/document/d/${data.id}/edit`,
+    };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+}
+
+export async function archiveGoogleDoc(fileId, newTitle = "") {
+  if (!fileId) return { ok: false, error: "Missing fileId" };
+  const tok = await getGoogleAccessToken();
+  if (!tok.ok) return { ok: false, error: tok.error };
+
+  const { activeFolderId, archiveFolderId } = getGoogleCreds();
+  if (!archiveFolderId) return { ok: false, error: "Archive folder ID not set" };
+
+  const params = new URLSearchParams({
+    addParents: archiveFolderId,
+    fields: "id,name,parents,webViewLink",
+  });
+  if (activeFolderId) params.set("removeParents", activeFolderId);
+
+  try {
+    const resp = await fetch(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?${params.toString()}`,
+      {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${tok.accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(newTitle ? { name: newTitle } : {}),
+        signal: AbortSignal.timeout(12000),
+      }
+    );
+    const data = await resp.json();
+    if (!resp.ok || !data.id) {
+      return { ok: false, error: data.error?.message || `Drive archive HTTP ${resp.status}` };
+    }
+    return { ok: true, fileId: data.id, name: data.name, url: data.webViewLink || "" };
   } catch (err) {
     return { ok: false, error: err.message };
   }

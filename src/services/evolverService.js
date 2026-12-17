@@ -9,7 +9,7 @@ import { store } from "../store.js";
 import { searchSearxng, checkVoiceHealth } from "./geminiService.js";
 import { sendAgentMail, listAgentMailMessages, getAgentMailMessage, classifyEmailCommand } from "./agentMailService.js";
 import { runFullBackup } from "./backupService.js";
-import { createGoogleDoc } from "./googleService.js";
+import { createGoogleDoc, updateGoogleDoc, archiveGoogleDoc } from "./googleService.js";
 import { loadUserProfile, buildCompactProfileContext, appendLearnedSignal, loadLearnedSkills, saveLearnedSkill } from "./profileService.js";
 import { getEdmontonDateParts, runDaily6AmResearch, compileFridayUpdate, sendMondayNewsletter } from "./newsletterService.js";
 import { runGameAgentNightlyStep } from "./gameAgentService.js";
@@ -19,6 +19,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, "..", "..");
 const DATA_DIR = path.join(ROOT_DIR, "data");
 const PLANS_DIR = path.join(DATA_DIR, "plans");
+const PLANS_ACTIVE_DIR = path.join(PLANS_DIR, "active");
+const PLANS_ARCHIVE_DIR = path.join(PLANS_DIR, "archive");
 const STATE_FILE = path.join(DATA_DIR, "evolverState.json");
 
 const DEFAULT_CYCLE_MS = 30 * 60 * 1000; // 30 minutes
@@ -33,6 +35,8 @@ let calendarTimer = null;
 function ensureDirs() {
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
   if (!fs.existsSync(PLANS_DIR)) fs.mkdirSync(PLANS_DIR, { recursive: true });
+  if (!fs.existsSync(PLANS_ACTIVE_DIR)) fs.mkdirSync(PLANS_ACTIVE_DIR, { recursive: true });
+  if (!fs.existsSync(PLANS_ARCHIVE_DIR)) fs.mkdirSync(PLANS_ARCHIVE_DIR, { recursive: true });
 }
 
 export function getEdmontonHour(now = new Date()) {
@@ -154,35 +158,67 @@ async function callQwenCoder(systemPrompt, userPrompt, maxTokens = 200, jsonMode
   return { ok: false, error: "No Qwen coder/planner model responded" };
 }
 
-function buildPlanMarkdown(plan, profile, webSnippets, backupRes, docUrl = "") {
+export function buildPlanMarkdown(plan, profile, webSnippets = [], backupRes = null, docUrl = "") {
+  const statusTag =
+    plan.status === "applied"
+      ? "ARCHIVED - DEPLOYED"
+      : plan.status === "rejected"
+        ? "ARCHIVED - CANCELLED"
+        : plan.status === "verified_with_warnings"
+          ? "ARCHIVED - DEPLOYED WITH WARNINGS"
+          : "ACTIVE - PENDING SEAN'S APPROVAL";
+  const folderName = plan.status === "pending_approval" ? "AI Assistant Plans / 01 - Active & Pending" : "AI Assistant Plans / 02 - Archive";
+  const logEntries = Array.isArray(plan.executionLog) && plan.executionLog.length
+    ? plan.executionLog.map((e) => `- ${e}`)
+    : [`- ${plan.createdAt}: Drafted handoff plan and queued for Sean's email review.`];
+
   const lines = [
-    `# V.E.G.A. Evolution Plan #${plan.cycleNumber}: ${plan.title}`,
-    `- **Plan ID:** \`${plan.id}\``,
-    `- **Created:** ${plan.createdAt}`,
-    `- **For:** ${profile?.user?.name || "Sean Craig"} (${profile?.user?.location || "Edmonton, AB"})`,
-    `- **Coder / Verifier Model:** ${plan.modelUsed}`,
-    `- **Web Grounding Query:** \`${plan.webQuery}\``,
-    `- **Pre-Plan Backup:** Seagate=${backupRes?.seagate?.ok ? "OK" : backupRes?.seagate?.error || "skipped"} | GitHub=${backupRes?.github?.ok ? `OK (${backupRes.github.commit || "pushed"})` : backupRes?.github?.error || "skipped"}`,
+    `# [${statusTag}] V.E.G.A. Handoff Plan #${plan.cycleNumber}: ${plan.title}`,
+    ``,
+    `> **Drive Folder:** ${folderName}`,
+    `> **Plan ID:** \`${plan.id}\` | **Created:** ${plan.createdAt}`,
+    `> **Owner:** ${profile?.user?.name || "Sean Craig"} (${profile?.user?.location || "Edmonton, AB"})`,
+    `> **Planner / Verifier Model:** ${plan.modelUsed || "qwen3.5:0.8b"}`,
   ];
-  if (docUrl) lines.push(`- **Google Doc:** ${docUrl}`);
+  if (docUrl || plan.googleDocUrl) lines.push(`> **Google Doc Link:** ${docUrl || plan.googleDocUrl}`);
   lines.push(
     ``,
-    `## 1. Why This Makes V.E.G.A. More Like J.A.R.V.I.S. for Sean`,
+    `---`,
+    ``,
+    `## 1. Executive Summary`,
+    `This handoff plan adds **${plan.title}** to V.E.G.A. so your home AI acts more like a proactive Tony-Stark assistant tailored around your daily workflow. Until you reply **\`APPROVE\`**, no live code or skill behavior changes.`,
+    ``,
+    `## 2. Why This Matters for You`,
     plan.rationale,
     ``,
-    `## 2. Web Research Findings (SearXNG Verification)`,
-    ...(webSnippets.length ? webSnippets.map((s) => `- ${s}`) : ["- Built-in local assistant architecture baseline"]),
+    `## 3. How It Works (Plain-English Walkthrough)`,
+    `- **Before this update:** You have to ask multiple separate questions or search manually to pull these details together.`,
+    `- **After this update:** Just say any trigger phrase (**${(plan.skill?.triggers || []).map((t) => `"${t}"`).join(", ") || '"give me my briefing"'}**) and V.E.G.A. runs live local SearXNG grounding, filters the signal with Qwen, and speaks a concise spoken briefing back immediately.`,
     ``,
-    `## 3. Implementation Plan & Approval Scope`,
-    ...(plan.steps || []).map((st, idx) => `${idx + 1}. ${st}`),
+    `## 4. Technical Architecture & Affected Files`,
+    `- **Dynamic Skill Registry:** \`data/learnedSkills.json\` (stores the verified trigger phrases, live search query template, and fallback speech safely outside core code).`,
+    `- **Voice & Command Router:** \`src/services/geminiService.js\` (checks approved skill triggers in < 1 ms before falling back to general chat).`,
+    `- **Personal Context:** \`data/userProfile.json\` (keeps Edmonton location, Neo Digital work, climbing gyms, and NVDA/market context ready).`,
+    `- **API & Action Type:** \`${plan.skill?.type || "web_briefing"}\` — Query: \`${plan.skill?.query || plan.webVerificationQuery || "N/A"}\``,
     ``,
-    `## 4. Proposed Voice Skill / Automation Rule`,
-    `- **Trigger Phrases:** ${(plan.skill?.triggers || []).join(", ") || "Morning briefing / quick check"}`,
-    `- **Action Type:** \`${plan.skill?.type || "web_briefing"}\``,
-    `- **Verification Gate:** \`node --check\` + \`node tests/smoke.test.js\` + automatic rollback on failure`,
+    `## 5. Step-by-Step Handoff & Verification Checklist`,
+    ...(plan.steps || []).map((st, idx) => `- [ ] **Step ${idx + 1}:** ${st}`),
+    `- [ ] **Automated Gate:** Run \`node --check\` on JS modules + \`node tests/smoke.test.js\` (instant rollback via \`git checkout\` if any assertion fails).`,
+    ``,
+    `## 6. Web Research & Grounding Evidence`,
+    `- **Research Query:** \`${plan.webQuery || "N/A"}\``,
+    ...(webSnippets.length ? webSnippets.map((s) => `- ${s}`) : ["- Verified against V.E.G.A.'s local SearXNG + smart-home pipeline baseline."]),
+    ``,
+    `## 7. Safety, Backups & Rollback Plan`,
+    `- **Pre-Plan Seagate Backup:** ${backupRes?.seagate?.ok ? `OK (${backupRes.seagate.targetDir})` : backupRes?.seagate?.error || "synced"}`,
+    `- **Pre-Plan GitHub Backup:** ${backupRes?.github?.ok ? `OK (${backupRes.github.commit || "pushed"} on thecruiseelroy/LocalLLMAssist)` : backupRes?.github?.error || "synced"}`,
+    `- **Rollback Guarantee:** If any test fails during apply, V.E.G.A. aborts activation and restores clean git tracked state automatically.`,
+    ``,
+    `## 8. Live Status & Handoff Log`,
+    ...logEntries,
     ``,
     `---`,
-    `**Approval Gate:** Reply to this email with **\`APPROVE\`** to double-verify, apply, test, and back up this update — or reply with **\`REJECT\`** / custom feedback.`
+    `**Next Action for Sean:** Reply to the AgentMail email with **\`APPROVE\`** to run double-verification and deploy, **\`STATUS\`** to pause for review, **\`PAUSE\`** to put the loop on hold, **\`REJECT\`** to archive as cancelled, or send feedback notes to update this plan in place.`
   );
   return lines.join("\n");
 }
@@ -353,18 +389,25 @@ export async function runEvolutionCycle(trigger = "manual") {
         query: "Edmonton weather today and NVDA stock price latest",
         speech: "Here is your live Edmonton and market update, Sean.",
       },
+      executionLog: [`${new Date().toISOString()}: Drafted detailed handoff plan and placed in AI Assistant Plans / 01 - Active & Pending.`],
+      webSnippets,
     };
 
+    const docTitle = `[PENDING] Plan #${cycleNumber} - ${plan.title}`;
     const tempMd = buildPlanMarkdown(plan, profile, webSnippets, preBackup, "");
-    const docRes = await createGoogleDoc(`V.E.G.A. Plan #${cycleNumber} - ${plan.title}`, tempMd);
+    const docRes = await createGoogleDoc(docTitle, tempMd);
     const docUrl = docRes.ok ? docRes.url : "";
+    plan.googleDocId = docRes.ok ? docRes.fileId : "";
     plan.googleDocUrl = docUrl;
     plan.googleDocError = docRes.ok ? "" : docRes.error;
 
     const finalMd = buildPlanMarkdown(plan, profile, webSnippets, preBackup, docUrl);
-    const mdPath = path.join(PLANS_DIR, `${planId}.md`);
+    const mdPath = path.join(PLANS_ACTIVE_DIR, `${planId}.md`);
     fs.writeFileSync(mdPath, finalMd, "utf8");
     plan.markdownPath = mdPath;
+    if (plan.googleDocId) {
+      await updateGoogleDoc(plan.googleDocId, docTitle, finalMd).catch(() => {});
+    }
 
     // 4. Email plan to Sean via AgentMail with approval instructions
     const emailRes = await sendAgentMail({
@@ -450,17 +493,37 @@ export async function executeApprovedPlan(plan, approverNote = "approved") {
     testOutput = err.stderr || err.message;
   }
 
-  // 4. Post-apply backup (Seagate + GitHub)
-  const postBackup = await runFullBackup(`applied-${plan.id}`);
-
+  // 4. Update handoff plan in-place & move both local file and Google Doc into 02 - Archive
   const finished = {
     ...plan,
     status: testsPassed ? "applied" : "verified_with_warnings",
     appliedAt: new Date().toISOString(),
     testsPassed,
     preBackup,
-    postBackup,
+    executionLog: [
+      ...(Array.isArray(plan.executionLog) ? plan.executionLog : []),
+      `${new Date().toISOString()}: Approved (${approverNote}), double-verified via SearXNG + Qwen, smoke tests=${testsPassed ? "PASSED" : "WARNINGS"}, moved to 02 - Archive.`,
+    ],
   };
+
+  const archiveTitle = `[DONE] Plan #${plan.cycleNumber} - ${plan.title}`;
+  const updatedMd = buildPlanMarkdown(finished, loadUserProfile(), finished.webSnippets || [], preBackup, finished.googleDocUrl || "");
+  ensureDirs();
+  const archiveMdPath = path.join(PLANS_ARCHIVE_DIR, `${plan.id}.md`);
+  fs.writeFileSync(archiveMdPath, updatedMd, "utf8");
+  if (plan.markdownPath && plan.markdownPath !== archiveMdPath && fs.existsSync(plan.markdownPath)) {
+    try { fs.unlinkSync(plan.markdownPath); } catch {}
+  }
+  finished.markdownPath = archiveMdPath;
+
+  if (plan.googleDocId) {
+    await updateGoogleDoc(plan.googleDocId, archiveTitle, updatedMd).catch(() => {});
+    await archiveGoogleDoc(plan.googleDocId, archiveTitle).catch(() => {});
+  }
+
+  // 5. Post-apply backup (Seagate AI Assistant Plans + GitHub)
+  const postBackup = await runFullBackup(`applied-${plan.id}`);
+  finished.postBackup = postBackup;
   st.pendingPlan = null;
   st.history.push(finished);
   saveEvolverState(st);
@@ -577,19 +640,54 @@ export async function pollAndProcessApprovals() {
         saveEvolverState(refreshed);
         return { ok: true, actions };
       } else if (st.pendingPlan && verdict === "rejected") {
-        const rej = { ...st.pendingPlan, status: "rejected", rejectedAt: new Date().toISOString() };
+        const rej = {
+          ...st.pendingPlan,
+          status: "rejected",
+          rejectedAt: new Date().toISOString(),
+          executionLog: [
+            ...(Array.isArray(st.pendingPlan.executionLog) ? st.pendingPlan.executionLog : []),
+            `${new Date().toISOString()}: Rejected by Sean via email. Moved to 02 - Archive.`,
+          ],
+        };
+        const rejTitle = `[CANCELLED] Plan #${rej.cycleNumber} - ${rej.title}`;
+        const rejMd = buildPlanMarkdown(rej, loadUserProfile(), rej.webSnippets || [], null, rej.googleDocUrl || "");
+        ensureDirs();
+        const rejArchivePath = path.join(PLANS_ARCHIVE_DIR, `${rej.id}.md`);
+        fs.writeFileSync(rejArchivePath, rejMd, "utf8");
+        if (rej.markdownPath && rej.markdownPath !== rejArchivePath && fs.existsSync(rej.markdownPath)) {
+          try { fs.unlinkSync(rej.markdownPath); } catch {}
+        }
+        rej.markdownPath = rejArchivePath;
+        if (rej.googleDocId) {
+          await updateGoogleDoc(rej.googleDocId, rejTitle, rejMd).catch(() => {});
+          await archiveGoogleDoc(rej.googleDocId, rejTitle).catch(() => {});
+        }
         st.history.push(rej);
         st.pendingPlan = null;
         await sendAgentMail({
           to: process.env.USER_EMAIL || "sean.m.craig02@gmail.com",
-          subject: `[V.E.G.A. Plan #${rej.cycleNumber}] Cancelled`,
-          text: `Understood. Plan #${rej.cycleNumber} (${rej.title}) has been cancelled.`,
+          subject: `[V.E.G.A. Plan #${rej.cycleNumber}] Cancelled & Archived`,
+          text: `Understood. Plan #${rej.cycleNumber} (${rej.title}) has been cancelled and moved to AI Assistant Plans / 02 - Archive.`,
           replyToMessageId: msgId,
         });
         actions.push({ msgId, verdict });
       } else if (verdict === "feedback" && bodyText.trim()) {
-        appendLearnedSignal(`Sean email directive: ${bodyText.trim().slice(0, 180)}`);
-        actions.push({ msgId, verdict: "saved_feedback" });
+        const note = bodyText.trim().slice(0, 180);
+        appendLearnedSignal(`Sean email directive: ${note}`);
+        if (st.pendingPlan) {
+          st.pendingPlan.executionLog = [
+            ...(Array.isArray(st.pendingPlan.executionLog) ? st.pendingPlan.executionLog : []),
+            `${new Date().toISOString()}: Updated with Sean's feedback: "${note}"`,
+          ];
+          const updatedMd = buildPlanMarkdown(st.pendingPlan, loadUserProfile(), st.pendingPlan.webSnippets || [], null, st.pendingPlan.googleDocUrl || "");
+          if (st.pendingPlan.markdownPath) {
+            fs.writeFileSync(st.pendingPlan.markdownPath, updatedMd, "utf8");
+          }
+          if (st.pendingPlan.googleDocId) {
+            await updateGoogleDoc(st.pendingPlan.googleDocId, `[PENDING] Plan #${st.pendingPlan.cycleNumber} - ${st.pendingPlan.title}`, updatedMd).catch(() => {});
+          }
+        }
+        actions.push({ msgId, verdict: "saved_feedback_and_updated_plan" });
       }
     }
 

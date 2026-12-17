@@ -67,6 +67,24 @@ export async function backupToSeagate(reason = "auto") {
         await run("cp", ["-rf", srcPath, `${targetDir}/`], ROOT_DIR, 15000);
       }
     }
+    // Mirror Active & Archived handoff plans into Seagate:/AI Assistant Plans/
+    const seagateRoot = path.dirname(targetDir);
+    const activeSrc = path.join(ROOT_DIR, "data", "plans", "active");
+    const archiveSrc = path.join(ROOT_DIR, "data", "plans", "archive");
+    const activeDst = path.join(seagateRoot, "AI Assistant Plans", "01 - Active & Pending");
+    const archiveDst = path.join(seagateRoot, "AI Assistant Plans", "02 - Archive");
+    fs.mkdirSync(activeDst, { recursive: true });
+    fs.mkdirSync(archiveDst, { recursive: true });
+    if (fs.existsSync(activeSrc)) {
+      for (const f of fs.readdirSync(activeSrc)) {
+        fs.copyFileSync(path.join(activeSrc, f), path.join(activeDst, f));
+      }
+    }
+    if (fs.existsSync(archiveSrc)) {
+      for (const f of fs.readdirSync(archiveSrc)) {
+        fs.copyFileSync(path.join(archiveSrc, f), path.join(archiveDst, f));
+      }
+    }
     return { ok: true, targetDir, reason, timestamp: new Date().toISOString() };
   } catch (err) {
     return { ok: false, error: err.message };
