@@ -376,7 +376,7 @@ export async function runEvolutionCycle(trigger = "manual") {
       `Web snippets: ${webSnippets.join(" | ") || "N/A"}\n` +
       `Propose 1 practical next Jarvis upgrade for Sean.`;
 
-    const ai = await callQwenCoder(sysPrompt, userPrompt, 190, true);
+    const ai = await callQwenCoder(sysPrompt, userPrompt, 280, true);
     let parsedPlan = null;
     if (ai.ok) {
       try {
@@ -389,6 +389,82 @@ export async function runEvolutionCycle(trigger = "manual") {
 
     const cycleNumber = st.cycleCount + 1;
     const planId = `plan-${cycleNumber}-${Date.now()}`;
+    const FALLBACK_CATALOG = [
+      {
+        title: "Sean Daily Edmonton, Climbing & NVDA Briefing Skill",
+        rationale: "Adds a 1-phrase Tony-Stark daily briefing tailored to Sean's Edmonton weather, NVDA market tracking, and climbing schedule using live SearXNG grounding.",
+        steps: [
+          "Verify live weather + NVDA stock search grounding via SearXNG.",
+          "Register voice briefing triggers in data/learnedSkills.json.",
+          "Run syntax & smoke tests and back up to Seagate + GitHub."
+        ],
+        webVerificationQuery: "Edmonton weather forecast today NVDA stock price",
+        skill: {
+          id: `sean_briefing_${cycleNumber}`,
+          title: "Sean Personal Briefing",
+          triggers: ["give me my briefing", "daily briefing", "morning briefing"],
+          type: "web_briefing",
+          query: "Edmonton weather today and NVDA stock price latest",
+          speech: "Here is your live Edmonton and market update, Sean.",
+        },
+      },
+      {
+        title: "Bouldering, Grip Strength & Volume Climbing Coach Skill",
+        rationale: "Lets Sean ask V.E.G.A. hands-free for hangboard/grip warmups, finger recovery tips, or local Edmonton climbing gym updates before heading to Volume or Rock Jungle.",
+        steps: [
+          "Research evidence-based bouldering warmup and finger-tendon recovery protocols via SearXNG.",
+          "Register climbing coach voice triggers in data/learnedSkills.json.",
+          "Validate with smoke.test.js and sync Seagate + GitHub backups."
+        ],
+        webVerificationQuery: "bouldering finger warmup grip strength training tips",
+        skill: {
+          id: `climbing_coach_${cycleNumber}`,
+          title: "Sean Climbing & Grip Coach",
+          triggers: ["climbing warmup", "grip training tip", "bouldering briefing"],
+          type: "web_briefing",
+          query: "best bouldering finger warmup and grip strength training tips",
+          speech: "Here is your climbing and grip training brief, Sean.",
+        },
+      },
+      {
+        title: "NVDA & Questrade Semiconductor Market Radar",
+        rationale: "Gives Sean an instant spoken snapshot of NVDA price action, semiconductor catalysts, and AI chip news without opening Questrade.",
+        steps: [
+          "Ground live NVDA price/catalyst search syntax via SearXNG.",
+          "Register market radar voice commands in data/learnedSkills.json.",
+          "Run smoke tests and archive handoff plan after verification."
+        ],
+        webVerificationQuery: "NVDA Nvidia stock price news catalysts today",
+        skill: {
+          id: `nvda_radar_${cycleNumber}`,
+          title: "NVDA & Tech Market Radar",
+          triggers: ["nvidia update", "market radar", "check nvidia"],
+          type: "web_briefing",
+          query: "NVDA Nvidia stock price and latest semiconductor news today",
+          speech: "Pulling live Nvidia and market catalysts for you now, Sean.",
+        },
+      },
+      {
+        title: "Neo Digital AI & Technical SEO Radar",
+        rationale: "Tracks fresh Google Search algorithm updates, Core Web Vitals shifts, and local SEO automation tips tailored to your work at Neo Digital.",
+        steps: [
+          "Verify Google Search & SEO update queries against SearXNG.",
+          "Add SEO briefing voice triggers into data/learnedSkills.json.",
+          "Verify smoke suite and back up to Seagate + GitHub."
+        ],
+        webVerificationQuery: "Google Search algorithm SEO update news this week",
+        skill: {
+          id: `seo_radar_${cycleNumber}`,
+          title: "Neo Digital SEO Radar",
+          triggers: ["seo news", "google algorithm update", "seo briefing"],
+          type: "web_briefing",
+          query: "latest Google Search update and technical SEO news 2026",
+          speech: "Here is the latest Google Search and SEO briefing, Sean.",
+        },
+      },
+    ];
+    const fb = FALLBACK_CATALOG[cycleNumber % FALLBACK_CATALOG.length];
+
     const plan = {
       id: planId,
       cycleNumber,
@@ -397,26 +473,11 @@ export async function runEvolutionCycle(trigger = "manual") {
       status: "pending_approval",
       modelUsed: ai.ok ? ai.model : "heuristic-fallback",
       webQuery,
-      title: parsedPlan?.title || "Sean Daily Edmonton, Climbing & NVDA Briefing Skill",
-      rationale:
-        parsedPlan?.rationale ||
-        "Adds a 1-phrase Tony-Stark daily briefing tailored to Sean's Edmonton weather, NVDA market tracking, and climbing schedule using live SearXNG grounding.",
-      steps: Array.isArray(parsedPlan?.steps) && parsedPlan.steps.length
-        ? parsedPlan.steps
-        : [
-            "Double-verify live briefing search terms against SearXNG and Qwen coding checks.",
-            "Register verified voice trigger phrases in data/learnedSkills.json.",
-            "Run node --check and node tests/smoke.test.js verification suite and push backup to Seagate + GitHub.",
-          ],
-      webVerificationQuery: parsedPlan?.webVerificationQuery || "Edmonton weather forecast today NVDA stock price",
-      skill: parsedPlan?.skill || {
-        id: `sean_briefing_${cycleNumber}`,
-        title: "Sean Personal Briefing",
-        triggers: ["give me my briefing", "daily briefing", "morning briefing"],
-        type: "web_briefing",
-        query: "Edmonton weather today and NVDA stock price latest",
-        speech: "Here is your live Edmonton and market update, Sean.",
-      },
+      title: parsedPlan?.title || fb.title,
+      rationale: parsedPlan?.rationale || fb.rationale,
+      steps: Array.isArray(parsedPlan?.steps) && parsedPlan.steps.length ? parsedPlan.steps : fb.steps,
+      webVerificationQuery: parsedPlan?.webVerificationQuery || fb.webVerificationQuery,
+      skill: parsedPlan?.skill || fb.skill,
       executionLog: [`${new Date().toISOString()}: Drafted detailed handoff plan and placed in AI Assistant Plans / 01 - Active & Pending.`],
       webSnippets,
     };
