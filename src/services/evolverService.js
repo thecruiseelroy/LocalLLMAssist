@@ -9,7 +9,7 @@ import { searchSearxng, checkVoiceHealth } from "./geminiService.js";
 import { sendAgentMail, listAgentMailMessages, getAgentMailMessage, classifyEmailCommand } from "./agentMailService.js";
 import { runFullBackup } from "./backupService.js";
 import { createGoogleDoc } from "./googleService.js";
-import { loadUserProfile, appendLearnedSignal, loadLearnedSkills, saveLearnedSkill } from "./profileService.js";
+import { loadUserProfile, buildCompactProfileContext, appendLearnedSignal, loadLearnedSkills, saveLearnedSkill } from "./profileService.js";
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -70,23 +70,24 @@ function saveEvolverState(st) {
   return next;
 }
 
-async function callQwenCoder(systemPrompt, userPrompt, maxTokens = 240, jsonMode = true) {
+async function callQwenCoder(systemPrompt, userPrompt, maxTokens = 200, jsonMode = true) {
   const s = store.get().settings || {};
   const coderUrl = (process.env.CODER_OLLAMA_URL || s.coderOllamaUrl || s.ollamaUrl || "http://127.0.0.1:11434").replace(/\/+$/, "");
-  const coderModel = process.env.CODER_OLLAMA_MODEL || s.coderOllamaModel || "qwen2.5-coder:1.5b";
+  const coderModel = process.env.CODER_OLLAMA_MODEL || s.coderOllamaModel || s.ollamaModel || "qwen3.5:0.8b";
   const fallbackModel = s.ollamaModel || "qwen3.5:0.8b";
+  const targets = coderUrl !== (s.ollamaUrl || "http://127.0.0.1:11434").replace(/\/+$/, "") || coderModel !== fallbackModel
+    ? [[coderUrl, coderModel], [(s.ollamaUrl || "http://127.0.0.1:11434").replace(/\/+$/, ""), fallbackModel]]
+    : [[coderUrl, coderModel]];
 
-  for (const [url, model] of [
-    [coderUrl, coderModel],
-    [(s.ollamaUrl || "http://127.0.0.1:11434").replace(/\/+$/, ""), fallbackModel],
-  ]) {
+  for (const [url, model] of targets) {
     try {
       const body = {
         model,
         stream: false,
         think: false,
-        keep_alive: "5m",
-        options: { temperature: 0.2, num_ctx: 1536, num_predict: maxTokens },
+        keep_alive: "20m",
+        // Keep num_ctx identical (768) when sharing Pi RAM with qwen3.5:0.8b so zero 21s model reload occurs
+        options: { temperature: 0.2, num_ctx: url.includes("127.0.0.1") ? 768 : 2048, num_predict: maxTokens },
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
@@ -239,7 +240,7 @@ export async function runEvolutionCycle(trigger = "manual") {
 
     // 2. Gather recent user activity, profile & web research
     const profile = loadUserProfile();
-    const recentLogs = (s.jarvisLog || []).slice(-10).map((l) => `${l.role}: ${l.text}`).join("\n");
+    const recentLogs = (s.jarvisLog || []).slice(-4).map((l) => `${l.role}: ${String(l.text || "").slice(0, 70)}`).join("\n");
     const existingSkills = loadLearnedSkills().map((sk) => sk.title || sk.id).join(", ") || "None yet";
 
     const researchTopics = [
@@ -249,21 +250,21 @@ export async function runEvolutionCycle(trigger = "manual") {
     ];
     const webQuery = researchTopics[st.cycleCount % researchTopics.length];
     const sr = await searchSearxng(webQuery, searxngUrl);
-    const webSnippets = sr.snippets || [];
+    const webSnippets = (sr.snippets || []).slice(0, 2);
 
     // 3. Formulate focused improvement plan using Qwen coder model
     const sysPrompt =
-      `You are V.E.G.A.'s autonomous Tony-Stark architect improving a Raspberry Pi 5 home AI assistant for Sean Craig. ` +
-      `Return ONLY valid JSON: {"title":"short title","rationale":"2 sentences personalized for Sean","steps":["step 1","step 2","step 3"],"webVerificationQuery":"short query to double-verify","skill":{"id":"snake_case_id","title":"Skill Name","triggers":["phrase 1","phrase 2"],"type":"web_briefing|static_reply","query":"live search query if web_briefing","speech":"spoken response template"}}`;
+      `You are VEGA architect improving Sean's Pi 5 AI. Return ONLY JSON: ` +
+      `{"title":"short title","rationale":"1-2 sentences","steps":["step 1","step 2"],"webVerificationQuery":"search terms","skill":{"id":"snake_id","title":"Name","triggers":["phrase 1"],"type":"web_briefing","query":"search terms","speech":"reply"}}`;
 
     const userPrompt =
-      `User Profile:\n${JSON.stringify(profile || {})}\n\n` +
-      `Existing Learned Skills: ${existingSkills}\n` +
-      `Recent Voice/Chat Logs:\n${recentLogs || "None"}\n\n` +
-      `Web Research (${webQuery}):\n- ${webSnippets.join("\n- ") || "N/A"}\n\n` +
-      `Propose 1 practical next improvement tailored to Sean (work at Neo Digital SEO/AI, Edmonton life, bouldering/climbing, Questrade/NVDA tracking, or home automation) that can be safely double-verified and tested.`;
+      `${buildCompactProfileContext()}\n` +
+      `Existing skills: ${existingSkills}\n` +
+      `Recent logs:\n${recentLogs || "None"}\n` +
+      `Web snippets: ${webSnippets.join(" | ") || "N/A"}\n` +
+      `Propose 1 practical next Jarvis upgrade for Sean.`;
 
-    const ai = await callQwenCoder(sysPrompt, userPrompt, 240, true);
+    const ai = await callQwenCoder(sysPrompt, userPrompt, 190, true);
     let parsedPlan = null;
     if (ai.ok) {
       try {
