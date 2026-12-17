@@ -3,6 +3,7 @@ import { createServer } from "../src/server.js";
 import { normalizeFactKey, saveFactCache, lookupFactCache, clearFactCache } from "../src/services/factCacheService.js";
 import { dispatchJarvisAction, parseDeterministicCommand } from "../src/services/geminiService.js";
 import { classifyApprovalReply } from "../src/services/agentMailService.js";
+import { getScheduleMode, checkUiDomConsistency } from "../src/services/evolverService.js";
 
 const server = createServer();
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -137,7 +138,12 @@ try {
   const evRes = await fetch(`${base}/api/evolver/status`);
   assert.equal(evRes.status, 200);
   const evJson = await evRes.json();
-  assert.ok(evJson.state && typeof evJson.state.cycleCount === "number");
+  assert.equal(evJson.state && typeof evJson.state.cycleCount === "number", true);
+  assert.ok(["daytime", "nightly"].includes(evJson.mode));
+  assert.equal(getScheduleMode(new Date("2026-12-17T19:00:00Z")), "daytime"); // 12:00 Edmonton
+  assert.equal(getScheduleMode(new Date("2026-12-18T06:00:00Z")), "nightly"); // 23:00 Edmonton
+  const domCheck = checkUiDomConsistency();
+  assert.equal(domCheck.ok, true, `Missing UI IDs: ${domCheck.missing.join(", ")}`);
 
   console.log("ALL_SMOKE_TESTS_PASSED");
 } finally {

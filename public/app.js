@@ -370,16 +370,18 @@ async function renderSystemTelemetry() {
         const p = ev?.state?.pendingPlan;
         const paused = Boolean(ev?.state?.paused);
         const cnt = ev?.state?.cycleCount || 0;
-        const sk = (ev?.skills || []).length;
+        const nRuns = ev?.state?.nightlyStats?.runs || 0;
+        const nPass = ev?.state?.nightlyStats?.passed || 0;
+        const modeTag = ev?.mode === "nightly" ? "NIGHT QA & SMOKE (5PM-9AM)" : "DAY 9-5 PLANNER";
         if (pauseBtn) {
           pauseBtn.textContent = paused ? "▶ RESUME" : "⏸ PAUSE";
           pauseBtn.dataset.paused = paused ? "1" : "0";
         }
         evEl.textContent = paused
-          ? `PAUSED (${ev?.state?.pauseReason || "by user"}) • Cycles: ${cnt}`
+          ? `PAUSED (${ev?.state?.pauseReason || "by user"}) • ${modeTag}`
           : p
-            ? `Pending Plan #${p.cycleNumber}: ${p.title} (Reply APPROVE via email)`
-            : `Cycles: ${cnt} • Learned Skills: ${sk} • AgentMail 30m loop active`;
+            ? `${modeTag} • Pending #${p.cycleNumber}: ${p.title}`
+            : `${modeTag} • Plans: ${cnt} • Nightly Smoke: ${nPass}/${nRuns}`;
       }).catch(() => {});
     }
   } catch {}

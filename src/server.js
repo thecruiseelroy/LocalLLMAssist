@@ -12,7 +12,7 @@ import { controlThermostat, refreshThermostat } from "./services/climateService.
 import { connectSteam, submitSteamPin, steamHealth } from "./services/steamService.js";
 import { runJarvisCommand, generatePrimeCurator, prewarmOllama, checkOllamaHealth, checkVoiceHealth, checkSearxngHealth } from "./services/geminiService.js";
 import { getSystemDevices, setAudioSink, setAudioVolume, scanBluetoothDevices, runBluetoothAction } from "./services/systemDevices.js";
-import { loadEvolverState, setEvolverPaused, runEvolutionCycle, pollAndProcessApprovals, executeApprovedPlan, startEvolverLoops } from "./services/evolverService.js";
+import { loadEvolverState, setEvolverPaused, getScheduleMode, getEdmontonHour, runEvolutionCycle, runNightlyQaCycle, pollAndProcessApprovals, executeApprovedPlan, startEvolverLoops } from "./services/evolverService.js";
 import { runFullBackup } from "./services/backupService.js";
 import { loadUserProfile, loadLearnedSkills } from "./services/profileService.js";
 
@@ -441,6 +441,8 @@ export function createServer() {
       // Settings Endpoints
       if (req.method === "GET" && pathname === "/api/evolver/status") {
         return sendJson(res, 200, {
+          mode: getScheduleMode(),
+          edmontonHour: getEdmontonHour(),
           state: loadEvolverState(),
           profile: loadUserProfile(),
           skills: loadLearnedSkills(),
@@ -448,6 +450,9 @@ export function createServer() {
       }
       if (req.method === "POST" && pathname === "/api/evolver/run") {
         return sendJson(res, 200, await runEvolutionCycle("manual"));
+      }
+      if (req.method === "POST" && pathname === "/api/evolver/nightly") {
+        return sendJson(res, 200, await runNightlyQaCycle("manual"));
       }
       if (req.method === "POST" && pathname === "/api/evolver/check-mail") {
         return sendJson(res, 200, await pollAndProcessApprovals());

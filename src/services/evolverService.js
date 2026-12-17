@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -31,6 +32,42 @@ function ensureDirs() {
   if (!fs.existsSync(PLANS_DIR)) fs.mkdirSync(PLANS_DIR, { recursive: true });
 }
 
+export function getEdmontonHour(now = new Date()) {
+  try {
+    const str = new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/Edmonton",
+      hour: "numeric",
+      hour12: false,
+    }).format(now);
+    const h = Number(str) % 24;
+    return Number.isFinite(h) ? h : now.getHours();
+  } catch {
+    return now.getHours();
+  }
+}
+
+export function getScheduleMode(now = new Date()) {
+  const hour = getEdmontonHour(now);
+  return hour >= 9 && hour < 17 ? "daytime" : "nightly";
+}
+
+export function checkUiDomConsistency() {
+  try {
+    const html = fs.readFileSync(path.join(ROOT_DIR, "public", "index.html"), "utf8");
+    const js = fs.readFileSync(path.join(ROOT_DIR, "public", "app.js"), "utf8");
+    const htmlIds = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+    const missing = [];
+    for (const m of js.matchAll(/getElementById\("([^"]+)"\)/g)) {
+      if (!htmlIds.has(m[1]) && !missing.includes(m[1])) {
+        missing.push(m[1]);
+      }
+    }
+    return { ok: missing.length === 0, missing, totalHtmlIds: htmlIds.size };
+  } catch (err) {
+    return { ok: false, missing: [], error: err.message };
+  }
+}
+
 export function loadEvolverState() {
   ensureDirs();
   const initial = {
@@ -42,6 +79,9 @@ export function loadEvolverState() {
     lastRunAt: 0,
     lastBackupAt: 0,
     lastMailPollAt: 0,
+    lastNightlyAt: 0,
+    lastNightlyRun: null,
+    nightlyStats: { runs: 0, passed: 0, issuesFound: 0, autoFixes: 0 },
     lastProcessedMessageIds: [],
     pendingPlan: null,
     history: [],
@@ -176,8 +216,10 @@ export function buildStatusSummary(st) {
   const p = st.pendingPlan;
   const lines = [
     `V.E.G.A. Self-Evolution Status Summary`,
-    `- Loop State: ${st.paused ? `PAUSED (${st.pauseReason || "by user"})` : "ACTIVE (30m cycle)"}`,
-    `- Completed Cycles: ${st.cycleCount || 0} | Learned Skills: ${skills.length}`,
+    `- Schedule Window (Edmonton): ${getScheduleMode().toUpperCase()} (${getEdmontonHour()}:00 • 9-5 Daytime Plans / Nightly QA & Smoke)`,
+    `- Loop State: ${st.paused ? `PAUSED (${st.pauseReason || "by user"})` : "ACTIVE"}`,
+    `- Completed Plans: ${st.cycleCount || 0} | Learned Skills: ${skills.length}`,
+    `- Nightly QA Sweeps: ${st.nightlyStats?.runs || 0} runs (${st.nightlyStats?.passed || 0} passed, ${st.nightlyStats?.autoFixes || 0} auto-fixes)`,
     `- Last Backup: ${st.lastBackupAt ? new Date(st.lastBackupAt).toLocaleString() : "Never"}`,
     ``,
   ];
@@ -220,6 +262,9 @@ export async function runEvolutionCycle(trigger = "manual") {
   const stCheck = loadEvolverState();
   if (stCheck.paused && trigger !== "manual") {
     return { ok: false, skipped: true, reason: `Paused: ${stCheck.pauseReason || "awaiting resume"}` };
+  }
+  if (trigger !== "manual" && getScheduleMode() !== "daytime") {
+    return { ok: false, skipped: true, reason: "Outside 9-5 Edmonton daytime plan window" };
   }
   isCycleRunning = true;
   const st = loadEvolverState();
@@ -555,13 +600,170 @@ export async function pollAndProcessApprovals() {
   }
 }
 
+export async function runNightlyQaCycle(trigger = "nightly") {
+  if (isCycleRunning) return { ok: false, skipped: true, reason: "Cycle already running" };
+  const stCheck = loadEvolverState();
+  if (stCheck.paused && trigger !== "manual") {
+    return { ok: false, skipped: true, reason: `Paused: ${stCheck.pauseReason || "by user"}` };
+  }
+  isCycleRunning = true;
+  const st = loadEvolverState();
+  const s = store.get();
+  const searxngUrl = s.settings.searxngUrl || "http://127.0.0.1:8888";
+
+  try {
+    const preBackup = await runFullBackup(`pre-nightly-${trigger}`);
+    st.lastBackupAt = Date.now();
+
+    const issues = [];
+    const autoFixes = [];
+
+    // 1. Clean stale .tmp artifacts & check disk/RAM hygiene
+    for (const f of fs.readdirSync(DATA_DIR)) {
+      if (f.endsWith(".tmp")) {
+        try {
+          fs.unlinkSync(path.join(DATA_DIR, f));
+          autoFixes.push(`Removed stale temp file ${f}`);
+        } catch {}
+      }
+    }
+
+    // 2. Syntax check all JS & Python modules
+    const jsFiles = [
+      "src/server.js",
+      "src/store.js",
+      "public/app.js",
+      ...fs.readdirSync(path.join(ROOT_DIR, "src", "services"))
+        .filter((f) => f.endsWith(".js"))
+        .map((f) => `src/services/${f}`),
+    ];
+    for (const rel of jsFiles) {
+      try {
+        await execFileAsync("node", ["--check", rel], { cwd: ROOT_DIR, timeout: 10000 });
+      } catch (err) {
+        issues.push(`Syntax error in ${rel}: ${err.stderr || err.message}`);
+      }
+    }
+    try {
+      const pyBin = os.platform() === "linux" ? "python3" : "python";
+      await execFileAsync(pyBin, ["-m", "py_compile", "scripts/voice_daemon.py"], { cwd: ROOT_DIR, timeout: 10000 });
+    } catch (err) {
+      issues.push(`Python syntax error in voice_daemon.py: ${err.stderr || err.message}`);
+    }
+
+    // 3. UI DOM consistency check (public/app.js vs public/index.html)
+    const domCheck = checkUiDomConsistency();
+    if (!domCheck.ok) {
+      issues.push(`Missing HTML element IDs referenced by app.js: ${domCheck.missing.join(", ")}`);
+    }
+
+    // 4. Full Smoke Test Suite
+    let smokeOk = false;
+    try {
+      const smokeRes = await execFileAsync("node", ["tests/smoke.test.js"], { cwd: ROOT_DIR, timeout: 30000 });
+      smokeOk = smokeRes.stdout.includes("ALL_SMOKE_TESTS_PASSED");
+      if (!smokeOk) issues.push("smoke.test.js did not print ALL_SMOKE_TESTS_PASSED");
+    } catch (err) {
+      issues.push(`smoke.test.js failed: ${err.stderr || err.message}`);
+    }
+
+    // 5. Linux service & kiosk self-healing checks
+    let voiceOnline = true;
+    let ollamaOnline = true;
+    if (os.platform() === "linux") {
+      const vh = await checkVoiceHealth(s.settings.voiceDaemonUrl || "http://127.0.0.1:4112");
+      voiceOnline = Boolean(vh.online);
+      if (!voiceOnline) {
+        issues.push("jarvis-voice daemon offline during nightly check");
+        try {
+          await execFileAsync("sudo", ["systemctl", "restart", "jarvis-voice"], { timeout: 15000 });
+          autoFixes.push("Restarted jarvis-voice.service");
+        } catch {}
+      }
+      try {
+        const oResp = await fetch(`${(s.settings.ollamaUrl || "http://127.0.0.1:11434").replace(/\/+$/, "")}/api/tags`, {
+          signal: AbortSignal.timeout(3000),
+        });
+        ollamaOnline = oResp.ok;
+        if (!ollamaOnline) issues.push("ollama service unreachable");
+      } catch {
+        ollamaOnline = false;
+        issues.push("ollama service unreachable");
+      }
+      try {
+        await execFileAsync("pgrep", ["-x", "chromium"], { timeout: 3000 });
+      } catch {
+        issues.push("Chromium kiosk window not running");
+        try {
+          await execFileAsync(
+            "bash",
+            ["-c", "XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 DISPLAY=:0 setsid bash /home/seancraig/jarvis-pi-hub/scripts/start-kiosk.sh >/tmp/kiosk.log 2>&1 < /dev/null &"],
+            { timeout: 6000 }
+          );
+          autoFixes.push("Relaunched Chromium kiosk UI");
+        } catch {}
+      }
+    }
+
+    // 6. If real issues occurred, use Qwen + SearXNG to diagnose and log verified fix notes
+    let diagnosis = "All smoke tests, syntax checks, UI DOM bindings, and services passed cleanly.";
+    if (issues.length > 0) {
+      const sr = await searchSearxng(`node.js raspberry pi fix ${issues[0].slice(0, 80)}`, searxngUrl);
+      const diagRes = await callQwenCoder(
+        "You are VEGA nightly debugger. Diagnose these test/service issues in 2 concise sentences and suggest the exact verified fix.",
+        `Issues:\n- ${issues.join("\n- ")}\nWeb refs:\n- ${(sr.snippets || []).slice(0, 2).join("\n- ")}`,
+        110,
+        false
+      );
+      if (diagRes.ok) diagnosis = diagRes.text;
+    }
+
+    const postBackup = autoFixes.length ? await runFullBackup("nightly-auto-fix") : null;
+    const report = {
+      timestamp: new Date().toISOString(),
+      trigger,
+      mode: getScheduleMode(),
+      smokeOk,
+      domCheck,
+      voiceOnline,
+      ollamaOnline,
+      issues,
+      autoFixes,
+      diagnosis,
+      preBackup,
+      postBackup,
+    };
+
+    st.lastNightlyAt = Date.now();
+    st.lastNightlyRun = report;
+    if (!st.nightlyStats) st.nightlyStats = { runs: 0, passed: 0, issuesFound: 0, autoFixes: 0 };
+    st.nightlyStats.runs += 1;
+    if (issues.length === 0 && smokeOk) st.nightlyStats.passed += 1;
+    st.nightlyStats.issuesFound += issues.length;
+    st.nightlyStats.autoFixes += autoFixes.length;
+    saveEvolverState(st);
+
+    return { ok: issues.length === 0 && smokeOk, report, stats: st.nightlyStats };
+  } catch (err) {
+    st.lastError = err.message;
+    saveEvolverState(st);
+    return { ok: false, error: err.message };
+  } finally {
+    isCycleRunning = false;
+  }
+}
+
 export function startEvolverLoops() {
   if (process.env.NODE_ENV === "test") return;
   const cycleMs = Number(process.env.EVOLVER_INTERVAL_MS) || DEFAULT_CYCLE_MS;
   const pollMs = Number(process.env.MAIL_POLL_INTERVAL_MS) || DEFAULT_MAIL_POLL_MS;
   if (!cycleTimer) {
     cycleTimer = setInterval(() => {
-      runEvolutionCycle("scheduled-30m").catch(() => {});
+      if (getScheduleMode() === "daytime") {
+        runEvolutionCycle("scheduled-30m").catch(() => {});
+      } else {
+        runNightlyQaCycle("nightly-auto").catch(() => {});
+      }
     }, cycleMs);
     cycleTimer.unref?.();
   }
