@@ -247,21 +247,32 @@ function hasMultipleDeviceDomains(lowerQ) {
 }
 
 function parseMultiDeterministic(query) {
-  const parts = String(query || "")
-    .split(/\s*(?:,|;|\band\b|\bthen\b|\balso\b)\s*/i)
-    .map((p) => p.trim())
-    .filter(Boolean);
+  if (!query || typeof query !== "string") return null;
+
+  const parts = query.split(/\s*(?:,|;|\b(?:and|then|also)\b)\s*/i);
   if (parts.length < 2) return null;
+
   const actions = [];
-  for (const part of parts) {
-    const parsed = parseDeterministicCommand(part, { allowMulti: true });
+  const speechParts = [];
+
+  for (let i = 0; i < parts.length; i++) {
+    const segment = parts[i].trim();
+    if (!segment) continue;
+
+    const parsed = parseDeterministicCommand(segment, { allowMulti: true });
     if (!parsed || parsed.action === "none") return null;
+
     actions.push(parsed);
+    if (parsed.speech) {
+      speechParts.push(parsed.speech);
+    }
   }
+
   if (actions.length < 2) return null;
+
   return {
     actions,
-    speech: actions.map((a) => a.speech).filter(Boolean).join(" "),
+    speech: speechParts.join(" "),
   };
 }
 
