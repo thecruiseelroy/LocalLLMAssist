@@ -198,17 +198,21 @@ function cleanJsonText(raw) {
   return cleaned;
 }
 
+const NOISE_SAFETY_REGEX = /\b(neighbor|eardrum|decibel)s?\b/i;
+const CLEANUP_REGEX = /<think>[\s\S]*?<\/think>|[*#_`~{}\[\]"]/gi;
+
 function sanitizeSpeech(text, fallback = "Done.") {
   if (!text) return fallback;
-  let s = String(text)
-    .replace(/<think>[\s\S]*?<\/think>/gi, " ")
-    .replace(/[*#_`~{}\[\]"]/g, " ")
+  
+  const s = String(text)
+    .replace(CLEANUP_REGEX, " ")
     .replace(/\s+/g, " ")
     .trim();
-  const lower = s.toLowerCase();
-  if (lower.includes("neighbor") || lower.includes("eardrum") || lower.includes("decibel") || !s) {
+
+  if (!s || NOISE_SAFETY_REGEX.test(s)) {
     return fallback;
   }
+  
   return s;
 }
 
