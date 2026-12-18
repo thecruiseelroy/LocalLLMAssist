@@ -1158,13 +1158,13 @@ export async function runNightlyQaCycle(trigger = "nightly") {
     st.nightlyStats.autoFixes += autoFixes.length;
     saveEvolverState(st);
 
-    postRoomMessage(
-      "reviewer",
-      issues.length === 0 && smokeOk
-        ? `[Nightly QA #${st.nightlyStats.runs}] All syntax, DOM bindings, voice/Ollama checks & ALL_SMOKE_TESTS_PASSED.`
-        : `[Nightly QA #${st.nightlyStats.runs}] Found ${issues.length} issue(s): ${issues.join("; ")}. Auto-fixes: ${autoFixes.join(", ") || "none"}. Diagnosis: ${diagnosis}`,
-      { type: issues.length ? "error" : "status", testsOk: issues.length === 0 && smokeOk }
-    );
+    if (issues.length > 0 || !smokeOk) {
+      postRoomMessage(
+        "reviewer",
+        `QA caught ${issues.length} issue(s): ${issues.join("; ")}. Diagnosis: ${diagnosis}`,
+        { type: "error", testsOk: false }
+      );
+    }
 
     return { ok: issues.length === 0 && smokeOk, report, stats: st.nightlyStats };
   } catch (err) {
@@ -1193,23 +1193,18 @@ export function startEvolverLoops() {
   if (process.env.NODE_ENV === "test") return;
   const cycleMs = Number(process.env.EVOLVER_INTERVAL_MS) || LOOP_POLL_MS;
   const pollMs = Number(process.env.MAIL_POLL_INTERVAL_MS) || DEFAULT_MAIL_POLL_MS;
-  const warRoomIntervalMs = Number(process.env.WAR_ROOM_INTERVAL_MS) || 20 * 60 * 1000;
+  const warRoomIntervalMs = Number(process.env.WAR_ROOM_INTERVAL_MS) || 3 * 60 * 1000;
   if (!cycleTimer) {
     cycleTimer = setInterval(() => {
       checkAndNotifyPublicTunnel().catch(() => {});
       const st = loadEvolverState();
       const room = loadAgentRoom();
       if (st.paused || room.paused) return;
-      if (getScheduleMode() === "daytime") {
-        if (Date.now() - (room.lastCycleAt || 0) >= warRoomIntervalMs) {
-          runAgentWarRoomCycle("scheduled-tick").catch(() => {});
-        }
-      } else {
-        if (Date.now() - (st.lastNightlyAt || 0) >= 20 * 60 * 1000) {
-          runNightlyQaCycle("nightly-auto").then((res) => {
-            if (res && !res.ok) runAgentWarRoomCycle("nightly-fix").catch(() => {});
-          }).catch(() => {});
-        }
+      if (Date.now() - (room.lastCycleAt || 0) >= warRoomIntervalMs) {
+        runAgentWarRoomCycle("scheduled-tick").catch(() => {});
+      }
+      if (getScheduleMode() === "nightly" && Date.now() - (st.lastNightlyAt || 0) >= 20 * 60 * 1000) {
+        runNightlyQaCycle("nightly-auto").catch(() => {});
       }
     }, cycleMs);
     cycleTimer.unref?.();
@@ -1217,10 +1212,10 @@ export function startEvolverLoops() {
       checkAndNotifyPublicTunnel().catch(() => {});
       const st = loadEvolverState();
       const room = loadAgentRoom();
-      if (!st.paused && !room.paused && getScheduleMode() === "daytime" && Date.now() - (room.lastCycleAt || 0) >= warRoomIntervalMs) {
+      if (!st.paused && !room.paused && Date.now() - (room.lastCycleAt || 0) >= warRoomIntervalMs) {
         runAgentWarRoomCycle("boot-auto").catch(() => {});
       }
-    }, 20000);
+    }, 10000);
     bootTimer.unref?.();
   }
   if (!mailTimer) {

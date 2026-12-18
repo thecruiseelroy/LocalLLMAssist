@@ -56,6 +56,14 @@ async function api(url, method = "GET", body = null) {
   return await res.json();
 }
 
+function renderMarkdownLite(raw) {
+  let out = esc(raw || "");
+  out = out.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+  out = out.replace(/`([^`\n]+)`/g, "<code style=\"background:#0c2236;padding:1px 5px;border-radius:4px;color:#7de3ff\">$1</code>");
+  out = out.replace(/(^|\s)(@(?:Scout|Architect|Coder|Reviewer|Sean))/gi, "$1<strong style=\"color:#38bdf8\">$2</strong>");
+  return out;
+}
+
 function renderAgents() {
   if (!snapshot) return;
   const activeId = snapshot.activeAgent;
@@ -85,20 +93,21 @@ function renderAgents() {
     <div><strong>Cycles:</strong> ${snapshot.cycleCount || 0} (${snapshot.totalApplied || 0} deployed / ${snapshot.totalFailed || 0} rolled back)</div>
     <div><strong>Planner:</strong> <code>${esc(snapshot.plannerModel || "qwen3.5:0.8b")}</code></div>
     <div><strong>Coder:</strong> <code>${esc(snapshot.coderModel || "qwen2.5-coder:1.5b")}</code></div>
-    <div><strong>Mode:</strong> ${esc(snapshot.scheduleMode || "daytime")} ${snapshot.paused ? "• PAUSED" : "• ACTIVE"}</div>
+    <div><strong>Auto-Loop:</strong> ${snapshot.paused ? "PAUSED" : "ON (every 3m)"}</div>
     ${tunnelLine}
   `;
 
   els.liveDot.classList.toggle("busy", Boolean(snapshot.isRunning));
   els.phaseSubtitle.textContent = snapshot.isRunning
-    ? `Agent active: ${snapshot.activeAgent || "..."} (phase: ${snapshot.currentPhase || "working"})`
+    ? `${snapshot.activeAgent || "Team"} is working right now...`
     : snapshot.paused
       ? `Paused (${snapshot.pauseReason || "awaiting resume"})`
-      : `Standing by on Raspberry Pi 5 • Real code evolution + git verification active`;
+      : `Auto-evolving continuously on Raspberry Pi 5 (new cycle every 3m)`;
 
   els.btnRunCycle.disabled = Boolean(snapshot.isRunning);
   els.btnPause.textContent = snapshot.paused ? "▶ RESUME" : "⏸ PAUSE";
   els.btnPause.dataset.paused = snapshot.paused ? "1" : "0";
+  if (els.btnLogout) els.btnLogout.style.display = snapshot.authRequired ? "" : "none";
 }
 
 function renderMessages() {
@@ -115,7 +124,7 @@ function renderMessages() {
           <span class="badge" style="color:${esc(m.color)}">${esc(m.agentName)} &bull; ${esc(m.badge)}</span>
           <span class="msg-ts">${esc(m.file ? `${m.file} • ` : "")}${esc(timeStr)}</span>
         </div>
-        <div class="msg-body">${esc(m.text)}</div>
+        <div class="msg-body">${renderMarkdownLite(m.text)}</div>
         ${diffBlock}
       </div>`;
     })

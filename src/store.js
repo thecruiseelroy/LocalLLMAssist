@@ -272,6 +272,7 @@ class StateStore {
   }
 
   writeFileSafe(data) {
+    if (process.env.NODE_ENV === "test") return;
     const tmp = `${STATE_FILE}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(data, null, 2), "utf8");
     fs.renameSync(tmp, STATE_FILE);

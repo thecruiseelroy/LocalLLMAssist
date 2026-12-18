@@ -8,7 +8,6 @@ import { promisify } from "node:util";
 import { store } from "../store.js";
 import { searchSearxng, checkVoiceHealth } from "./geminiService.js";
 import { runFullBackup } from "./backupService.js";
-import { loadUserProfile } from "./profileService.js";
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -16,76 +15,58 @@ const ROOT_DIR = path.resolve(__dirname, "..", "..");
 const DATA_DIR = path.join(ROOT_DIR, "data");
 const ROOM_FILE = path.join(DATA_DIR, "agentRoom.json");
 
-// Strict allowlist of real V.E.G.A. codebase files that autonomous agents can inspect & modify.
-// Core server boot, auth portal, war-room engine, and backup scripts remain protected.
+// Protected files cannot be modified by autonomous agents.
 export const EDITABLE_TARGETS = [
   {
     file: "src/services/geminiService.js",
-    area: "AI Prompting, Command Routing & Grounding",
+    area: "AI Routing, Prompts & Search Grounding",
     goals: [
-      "Improve local Qwen prompt clarity, concise spoken responses, or smart command intent handling",
-      "Improve SearXNG grounding query cleanup or context extraction",
-      "Reduce fallback latency and improve error handling in AI calls",
+      "Make spoken replies cleaner and faster for voice output (strip markdown symbols or redundant phrasing)",
+      "Improve web search query cleanup or error fallback resilience",
     ],
   },
   {
     file: "src/services/factCacheService.js",
     area: "Instant Memory & Fact Cache",
     goals: [
-      "Improve question normalization so natural phrasings hit instant local memory more reliably",
-      "Add clean helpers or edge-case guards for cache lookup/expiry",
+      "Improve question normalization and cache edge-case handling so repeat questions answer instantly",
     ],
   },
   {
     file: "src/services/lightsService.js",
-    area: "Govee LAN Smart Lighting Control",
+    area: "Govee Smart Lights & Scenes",
     goals: [
-      "Improve UDP/LAN light scene reliability, color presets, or room matching",
+      "Improve color/brightness matching, LAN timeout handling, or scene feedback",
     ],
   },
   {
     file: "src/services/climateService.js",
-    area: "Nest Thermostat Control",
+    area: "Nest Thermostat Routines",
     goals: [
-      "Improve thermostat routine feedback, temperature validation, or error recovery",
+      "Improve temperature clamping, routine summaries, or status error handling",
     ],
   },
   {
     file: "public/app.js",
-    area: "Touchscreen Frontend UX & Voice Interaction",
+    area: "Touchscreen UI & Talking-Head UX",
     goals: [
-      "Improve talking-head feedback, thinking/speaking state UX, or responsive button feedback",
-      "Improve Web Speech/TTS fallback handling or system telemetry formatting",
+      "Polish V.E.G.A. UI responsiveness, voice state feedback, or clean error messages",
     ],
   },
   {
     file: "public/styles.css",
-    area: "HUD Visual Polish & Animations",
+    area: "Dark HUD Styling & Face Animations",
     goals: [
-      "Enhance V.E.G.A. glowing neon HUD visual states, subtle animations, or readability on 800x480 screen",
-    ],
-  },
-  {
-    file: "public/index.html",
-    area: "Touchscreen HUD Layout",
-    goals: [
-      "Keep all DOM IDs intact while refining quick-action accessibility or status indicators",
-    ],
-  },
-  {
-    file: "scripts/voice_daemon.py",
-    area: "Whisper STT, VAD & Wake-Word Pipeline",
-    goals: [
-      "Improve voice activity gating clarity, noise threshold robustness, or snapshot reliability",
+      "Improve visual glow polish, button readability, or talking-head smoothness on 800x480 screen",
     ],
   },
 ];
 
 export const AGENT_PROFILES = {
-  scout: { id: "scout", name: "Scout", role: "Codebase & Web Researcher", color: "#38bdf8", badge: "SCOUT" },
-  architect: { id: "architect", name: "Architect", role: "System Planner", color: "#a78bfa", badge: "ARCHITECT" },
+  scout: { id: "scout", name: "Scout", role: "Researcher", color: "#38bdf8", badge: "SCOUT" },
+  architect: { id: "architect", name: "Architect", role: "Tech Lead", color: "#a78bfa", badge: "ARCHITECT" },
   coder: { id: "coder", name: "Coder", role: "Qwen 2.5 Coder (1.5B)", color: "#34d399", badge: "CODER" },
-  reviewer: { id: "reviewer", name: "Reviewer", role: "QA & Git Verifier", color: "#fbbf24", badge: "QA" },
+  reviewer: { id: "reviewer", name: "Reviewer", role: "QA & Git", color: "#fbbf24", badge: "QA" },
   sean: { id: "sean", name: "Sean", role: "Owner", color: "#f472b6", badge: "OWNER" },
   system: { id: "system", name: "V.E.G.A. Core", role: "Runtime", color: "#94a3b8", badge: "SYS" },
 };
@@ -121,6 +102,7 @@ export function loadAgentRoom() {
     totalApplied: 0,
     totalFailed: 0,
     lastCycleAt: 0,
+    nextCycleAt: 0,
     currentPhase: "idle",
     activeAgent: null,
     lastError: "",
@@ -142,15 +124,14 @@ export function loadAgentRoom() {
             color: AGENT_PROFILES.system.color,
             badge: AGENT_PROFILES.system.badge,
             type: "status",
-            text: "Multi-Agent War Room initialized on Raspberry Pi 5. Agents work directly on V.E.G.A. source files with live syntax + smoke test verification and instant git rollback.",
+            text: "War Room live on Raspberry Pi 5. Your AI team discusses improvements here, writes real code patches, tests them automatically, and commits verified upgrades.",
           },
         ],
       };
       saveAgentRoom(seeded);
       return seeded;
     }
-    const parsed = JSON.parse(fs.readFileSync(ROOM_FILE, "utf8"));
-    return { ...initial, ...parsed };
+    return { ...initial, ...JSON.parse(fs.readFileSync(ROOM_FILE, "utf8")) };
   } catch {
     return initial;
   }
@@ -159,8 +140,8 @@ export function loadAgentRoom() {
 export function saveAgentRoom(room) {
   ensureDataDir();
   const next = { ...room };
-  if (Array.isArray(next.messages) && next.messages.length > 160) {
-    next.messages = next.messages.slice(-160);
+  if (Array.isArray(next.messages) && next.messages.length > 140) {
+    next.messages = next.messages.slice(-140);
   }
   if (Array.isArray(next.changes) && next.changes.length > 40) {
     next.changes = next.changes.slice(-40);
@@ -211,7 +192,7 @@ export function setWarRoomPaused(paused, reason = "") {
   room.paused = Boolean(paused);
   room.pauseReason = paused ? reason || "Paused by Sean" : "";
   saveAgentRoom(room);
-  postRoomMessage("system", paused ? `Agent loop paused (${room.pauseReason}).` : "Agent loop resumed.");
+  postRoomMessage("system", paused ? `Paused agent loop (${room.pauseReason}).` : "Resumed automated agent loop.");
   broadcastEvent("status", getWarRoomSnapshot());
   return room;
 }
@@ -238,19 +219,7 @@ export function checkUiDomBindings() {
   }
 }
 
-function parseJsonObjectFromText(raw) {
-  const clean = String(raw || "").replace(/```json|```/gi, "").trim();
-  const a = clean.indexOf("{");
-  const b = clean.lastIndexOf("}");
-  if (a === -1 || b <= a) return null;
-  try {
-    return JSON.parse(clean.slice(a, b + 1));
-  } catch {
-    return null;
-  }
-}
-
-async function callPiAgentModel({ model, systemPrompt, userPrompt, maxTokens = 320, jsonMode = false, keepAlive = "3m", numCtx = 1536 }) {
+async function callPiAgentModel({ model, systemPrompt, userPrompt, maxTokens = 320, keepAlive = "3m", numCtx = 1536 }) {
   const s = store.get().settings || {};
   const ollamaUrl = (process.env.CODER_OLLAMA_URL || s.coderOllamaUrl || s.ollamaUrl || "http://127.0.0.1:11434").replace(/\/+$/, "");
   const body = {
@@ -259,7 +228,7 @@ async function callPiAgentModel({ model, systemPrompt, userPrompt, maxTokens = 3
     think: false,
     keep_alive: keepAlive,
     options: {
-      temperature: 0.2,
+      temperature: 0.25,
       num_ctx: numCtx,
       num_predict: maxTokens,
     },
@@ -268,7 +237,6 @@ async function callPiAgentModel({ model, systemPrompt, userPrompt, maxTokens = 3
       { role: "user", content: userPrompt },
     ],
   };
-  if (jsonMode) body.format = "json";
   try {
     const resp = await fetch(`${ollamaUrl}/api/chat`, {
       method: "POST",
@@ -279,7 +247,7 @@ async function callPiAgentModel({ model, systemPrompt, userPrompt, maxTokens = 3
     if (!resp.ok) return { ok: false, error: `Ollama HTTP ${resp.status}` };
     const data = await resp.json();
     const text = String(data?.message?.content || "").trim();
-    if (!text) return { ok: false, error: "Empty response from Ollama" };
+    if (!text) return { ok: false, error: "Empty model response" };
     return { ok: true, model, text };
   } catch (err) {
     return { ok: false, error: err.message };
@@ -296,41 +264,91 @@ function getPlannerModel() {
   return process.env.PLANNER_OLLAMA_MODEL || process.env.OLLAMA_MODEL || s.ollamaModel || "qwen3.5:0.8b";
 }
 
-function extractNumberedSlice(relFile, startLine = 1, maxLines = 65) {
+// Extracts clean, small functions or CSS rule blocks (6-42 lines) so a 1.5B model can rewrite them reliably.
+export function extractEditableBlocks(relFile) {
   const abs = path.resolve(ROOT_DIR, relFile);
-  if (!abs.startsWith(ROOT_DIR) || !fs.existsSync(abs)) return { ok: false, error: "File not found" };
-  const allLines = fs.readFileSync(abs, "utf8").replace(/\r\n/g, "\n").split("\n");
-  const totalLines = allLines.length;
-  const clampedStart = Math.max(1, Math.min(totalLines, startLine));
-  const endLine = Math.min(totalLines, clampedStart + maxLines - 1);
-  const snippet = allLines.slice(clampedStart - 1, endLine).join("\n");
-  return { ok: true, totalLines, startLine: clampedStart, endLine, snippet };
+  if (!abs.startsWith(ROOT_DIR) || !fs.existsSync(abs)) return [];
+  const lines = fs.readFileSync(abs, "utf8").replace(/\r\n/g, "\n").split("\n");
+  const blocks = [];
+  const isCss = relFile.endsWith(".css");
+
+  const startRe = isCss
+    ? /^([.@#a-zA-Z0-9_:, \-\[\]="*]+)\s*\{$/
+    : /^(export\s+)?(async\s+)?function\s+([a-zA-Z0-9_]+)\s*\(/;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const m = line.match(startRe);
+    if (!m) continue;
+    const name = isCss ? m[1].trim().slice(0, 40) : m[3];
+    let depth = 0;
+    let started = false;
+    let endIdx = i;
+    for (let j = i; j < Math.min(lines.length, i + 55); j++) {
+      for (const ch of lines[j]) {
+        if (ch === "{") {
+          depth += 1;
+          started = true;
+        } else if (ch === "}") {
+          depth -= 1;
+        }
+      }
+      endIdx = j;
+      if (started && depth <= 0) break;
+    }
+    const len = endIdx - i + 1;
+    if (started && depth === 0 && len >= 5 && len <= 42) {
+      blocks.push({
+        name,
+        startLine: i + 1,
+        endLine: endIdx + 1,
+        code: lines.slice(i, endIdx + 1).join("\n"),
+      });
+    }
+    i = endIdx;
+  }
+  return blocks;
 }
 
-function pickInspectionSlices(relFile, hint = "") {
+export function extractFencedCode(raw) {
+  const text = String(raw || "");
+  const m = text.match(/```[a-zA-Z0-9_-]*\r?\n([\s\S]*?)```/);
+  if (!m) return { prose: text.trim(), code: "" };
+  const code = m[1].replace(/\r\n/g, "\n").replace(/\n+$/, "");
+  const prose = text.replace(m[0], "").replace(/\n{3,}/g, "\n\n").trim();
+  return { prose, code };
+}
+
+export function applyLineBlockReplacement(relFile, startLine, endLine, oldBlock, newBlock) {
+  if (!isEditableFileAllowed(relFile)) {
+    return { ok: false, error: `File "${relFile}" is not editable.` };
+  }
   const abs = path.resolve(ROOT_DIR, relFile);
-  const content = fs.readFileSync(abs, "utf8").replace(/\r\n/g, "\n");
-  const lines = content.split("\n");
-  if (lines.length <= 75) {
-    return [{ startLine: 1, endLine: lines.length, snippet: content }];
+  if (!abs.startsWith(ROOT_DIR) || !fs.existsSync(abs)) {
+    return { ok: false, error: `File not found: ${relFile}` };
   }
-  const kw = String(hint || "").toLowerCase().split(/\s+/).filter((w) => w.length >= 4);
-  let bestLine = 1;
-  let bestScore = -1;
-  for (let i = 0; i < lines.length; i++) {
-    const low = lines[i].toLowerCase();
-    let score = 0;
-    for (const k of kw) {
-      if (low.includes(k)) score += 2;
-    }
-    if (/^(export\s+)?(async\s+)?function\b|^def\s+/.test(lines[i])) score += 1;
-    if (score > bestScore) {
-      bestScore = score;
-      bestLine = Math.max(1, i - 6);
-    }
+  const raw = fs.readFileSync(abs, "utf8");
+  const hadCrlf = raw.includes("\r\n");
+  const lines = raw.replace(/\r\n/g, "\n").split("\n");
+  const currentSlice = lines.slice(startLine - 1, endLine).join("\n");
+  if (currentSlice !== oldBlock) {
+    return { ok: false, error: "Target block shifted while editing." };
   }
-  const slice = extractNumberedSlice(relFile, bestLine, 60);
-  return [slice];
+  const nextClean = String(newBlock || "").replace(/\r\n/g, "\n").trimEnd();
+  if (!nextClean || nextClean === oldBlock) {
+    return { ok: false, error: "Generated code is empty or identical to existing code." };
+  }
+  const newLines = nextClean.split("\n");
+  if (Math.abs(newLines.length - (endLine - startLine + 1)) > 30) {
+    return { ok: false, error: "Change too large for single surgical edit." };
+  }
+  const merged = [
+    ...lines.slice(0, startLine - 1),
+    ...newLines,
+    ...lines.slice(endLine),
+  ].join("\n");
+  fs.writeFileSync(abs, hadCrlf ? merged.replace(/\n/g, "\r\n") : merged, "utf8");
+  return { ok: true };
 }
 
 export function applyExactPatchToFile(relFile, targetExact, replacement) {
@@ -343,40 +361,22 @@ export function applyExactPatchToFile(relFile, targetExact, replacement) {
   }
   const targetNorm = String(targetExact || "").replace(/\r\n/g, "\n");
   const replaceNorm = String(replacement || "").replace(/\r\n/g, "\n");
-  if (targetNorm.trim().length < 18) {
-    return { ok: false, error: "targetExact too short (must be >= 18 chars to avoid ambiguous edits)" };
+  if (targetNorm.trim().length < 18 || !replaceNorm.trim() || targetNorm === replaceNorm) {
+    return { ok: false, error: "Invalid exact patch payload" };
   }
-  if (!replaceNorm.trim()) {
-    return { ok: false, error: "replacement cannot be empty" };
+  const raw = fs.readFileSync(abs, "utf8");
+  const hadCrlf = raw.includes("\r\n");
+  const norm = raw.replace(/\r\n/g, "\n");
+  const idx = norm.indexOf(targetNorm);
+  if (idx === -1 || norm.indexOf(targetNorm, idx + 1) !== -1) {
+    return { ok: false, error: "targetExact not uniquely matched" };
   }
-  if (targetNorm === replaceNorm) {
-    return { ok: false, error: "replacement is identical to targetExact (no actual code change)" };
-  }
-  const rawContent = fs.readFileSync(abs, "utf8");
-  const hadCrlf = rawContent.includes("\r\n");
-  const normContent = rawContent.replace(/\r\n/g, "\n");
-
-  const firstIdx = normContent.indexOf(targetNorm);
-  if (firstIdx === -1) {
-    return { ok: false, error: "targetExact did not match the target file verbatim" };
-  }
-  if (normContent.indexOf(targetNorm, firstIdx + 1) !== -1) {
-    return { ok: false, error: "targetExact matched multiple locations; include more surrounding lines" };
-  }
-
-  const lineDelta = Math.abs(replaceNorm.split("\n").length - targetNorm.split("\n").length);
-  if (lineDelta > 45) {
-    return { ok: false, error: `Patch line delta (${lineDelta}) exceeds 45-line safety bound` };
-  }
-
-  const nextNorm =
-    normContent.slice(0, firstIdx) + replaceNorm + normContent.slice(firstIdx + targetNorm.length);
-  const finalText = hadCrlf ? nextNorm.replace(/\n/g, "\r\n") : nextNorm;
-  fs.writeFileSync(abs, finalText, "utf8");
+  const next = norm.slice(0, idx) + replaceNorm + norm.slice(idx + targetNorm.length);
+  fs.writeFileSync(abs, hadCrlf ? next.replace(/\n/g, "\r\n") : next, "utf8");
   return { ok: true };
 }
 
-async function runVerificationSuite(changedRelFile = "") {
+async function runVerificationSuite() {
   const details = [];
   let ok = true;
 
@@ -395,24 +395,14 @@ async function runVerificationSuite(changedRelFile = "") {
       await execFileAsync("node", ["--check", rel], { cwd: ROOT_DIR, timeout: 10000 });
     } catch (err) {
       ok = false;
-      details.push(`Syntax fail (${rel}): ${(err.stderr || err.message).slice(0, 220)}`);
-    }
-  }
-
-  if (!changedRelFile || changedRelFile.endsWith(".py")) {
-    try {
-      const pyBin = os.platform() === "linux" ? "python3" : "python";
-      await execFileAsync(pyBin, ["-m", "py_compile", "scripts/voice_daemon.py"], { cwd: ROOT_DIR, timeout: 10000 });
-    } catch (err) {
-      ok = false;
-      details.push(`Python syntax fail: ${(err.stderr || err.message).slice(0, 220)}`);
+      details.push(`Syntax error in ${rel}: ${(err.stderr || err.message).slice(0, 180)}`);
     }
   }
 
   const domCheck = checkUiDomBindings();
   if (!domCheck.ok) {
     ok = false;
-    details.push(`UI DOM binding mismatch: missing ${domCheck.missing.join(", ")}`);
+    details.push(`Missing UI DOM IDs: ${domCheck.missing.join(", ")}`);
   }
 
   try {
@@ -423,13 +413,13 @@ async function runVerificationSuite(changedRelFile = "") {
     });
     if (!String(smokeRes.stdout || "").includes("ALL_SMOKE_TESTS_PASSED")) {
       ok = false;
-      details.push("smoke.test.js did not print ALL_SMOKE_TESTS_PASSED");
+      details.push("smoke.test.js did not pass");
     } else {
       details.push("ALL_SMOKE_TESTS_PASSED");
     }
   } catch (err) {
     ok = false;
-    details.push(`smoke.test.js failed: ${(err.stderr || err.stdout || err.message).slice(0, 260)}`);
+    details.push(`smoke.test.js failed: ${(err.stderr || err.stdout || err.message).slice(0, 220)}`);
   }
 
   return { ok, summary: details.join(" | ") };
@@ -477,10 +467,10 @@ export async function revertCommittedChange(changeId) {
 
   try {
     await execFileAsync("git", ["revert", "--no-edit", item.commitHash], { cwd: ROOT_DIR, timeout: 15000 });
-    const verify = await runVerificationSuite(item.file);
+    const verify = await runVerificationSuite();
     if (!verify.ok) {
       await execFileAsync("git", ["reset", "--hard", "HEAD~1"], { cwd: ROOT_DIR, timeout: 10000 });
-      return { ok: false, error: `Revert broke verification and was aborted: ${verify.summary}` };
+      return { ok: false, error: `Revert broke verification: ${verify.summary}` };
     }
     const { stdout } = await execFileAsync("git", ["rev-parse", "--short", "HEAD"], { cwd: ROOT_DIR, timeout: 5000 });
     const revertHash = stdout.trim();
@@ -489,7 +479,7 @@ export async function revertCommittedChange(changeId) {
     item.revertedByCommit = revertHash;
     saveAgentRoom(room);
     await runFullBackup(`revert-${item.commitHash}`).catch(() => {});
-    postRoomMessage("reviewer", `Reverted commit ${item.commitHash} (${item.file}) -> new commit ${revertHash}. All tests pass.`, {
+    postRoomMessage("reviewer", `Reverted \`${item.commitHash}\` on \`${item.file}\` (new commit \`${revertHash}\`). Tests are green.`, {
       type: "revert",
       file: item.file,
       commitHash: revertHash,
@@ -507,7 +497,6 @@ export async function handleSeanChatMessage(text, triggerCycle = false) {
   if (!clean) return { ok: false, error: "Message cannot be empty" };
   const msg = postRoomMessage("sean", clean, { type: "user" });
 
-  // Built-in quick chat controls
   if (/^\/?(pause|stop)\b/i.test(clean)) {
     setWarRoomPaused(true, clean.slice(0, 80));
     return { ok: true, message: msg, action: "paused" };
@@ -522,25 +511,19 @@ export async function handleSeanChatMessage(text, triggerCycle = false) {
   room.directives.push({ id: msg.id, text: clean, ts: msg.ts, handled: false });
   saveAgentRoom(room);
 
-  // Fast in-room acknowledgement from Architect/Coder (non-blocking if cycle triggered)
-  const roomTail = (loadAgentRoom().messages || [])
-    .slice(-5)
-    .map((m) => `${m.agentName}: ${m.text.slice(0, 140)}`)
-    .join("\n");
   const replyRes = await callPiAgentModel({
     model: getPlannerModel(),
     systemPrompt:
-      "You are Architect in V.E.G.A.'s Raspberry Pi 5 coding War Room. Reply to Sean concisely in 1-2 sentences acknowledging what code file or improvement you and Coder will work on next. Focus strictly on the V.E.G.A. codebase (AI, voice, UI, smart-home, tests). NO fake skills or unrelated topics.",
-    userPrompt: `Recent room chat:\n${roomTail}\nSean just wrote: "${clean}"`,
-    maxTokens: 110,
-    jsonMode: false,
+      "You are Architect talking naturally to Sean in a dev team chat room on his Raspberry Pi 5. Reply warmly in 1-2 short sentences about what file you and @Coder will improve next. Never mention JSON, prompts, or unrelated topics.",
+    userPrompt: `Sean said: "${clean}"`,
+    maxTokens: 90,
     keepAlive: "2m",
     numCtx: 1024,
   });
 
   const ack = replyRes.ok
     ? replyRes.text
-    : `Got it, Sean — queued "${clean.slice(0, 90)}" at top priority for the next Pi coding cycle.`;
+    : `On it, Sean — @Scout and @Coder, let's tackle "${clean.slice(0, 90)}" right now.`;
   const replyMsg = postRoomMessage("architect", ack, { type: "chat" });
 
   if (triggerCycle || /^\/?(run|go|code|build|fix|evolve)\b/i.test(clean)) {
@@ -552,19 +535,14 @@ export async function handleSeanChatMessage(text, triggerCycle = false) {
 
 export function getWarRoomSnapshot() {
   const room = loadAgentRoom();
-  let recentCommits = [];
-  if (fs.existsSync(path.join(ROOT_DIR, ".git"))) {
-    // Sync snapshot avoids blocking on network; git log via read-only is cheap in async endpoints,
-    // so keep snapshot strictly synchronous & fast.
-  }
   return {
     ...room,
     isRunning: Boolean(activeCyclePromise),
+    authRequired: process.env.AGENT_REQUIRE_AUTH === "true",
     agents: Object.values(AGENT_PROFILES),
     editableFiles: EDITABLE_TARGETS.map((t) => ({ file: t.file, area: t.area })),
     coderModel: getCoderModel(),
     plannerModel: getPlannerModel(),
-    recentCommits,
   };
 }
 
@@ -580,7 +558,7 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
     const s = store.get();
     const vh = await checkVoiceHealth(s.settings.voiceDaemonUrl || "http://127.0.0.1:4112");
     if (vh.online && vh.wakeState === "recording") {
-      return { ok: false, skipped: true, reason: "Voice recording active; deferring cycle" };
+      return { ok: false, skipped: true, reason: "Voice recording active" };
     }
 
     const plannerModel = getPlannerModel();
@@ -588,124 +566,140 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
     const searxngUrl = s.settings.searxngUrl || "http://127.0.0.1:8888";
 
     try {
-      setRoomPhase("scout", "scout");
       const room = loadAgentRoom();
       const nextCycle = (room.cycleCount || 0) + 1;
       const pendingDir = (room.directives || []).find((d) => !d.handled);
-      const targetSpec = pendingDir
-        ? EDITABLE_TARGETS.find((t) => pendingDir.text.toLowerCase().includes(path.basename(t.file, path.extname(t.file)).toLowerCase())) ||
-          EDITABLE_TARGETS[nextCycle % EDITABLE_TARGETS.length]
+
+      // Pick target file + small clean function/CSS block
+      let targetSpec = pendingDir
+        ? EDITABLE_TARGETS.find((t) =>
+            pendingDir.text.toLowerCase().includes(path.basename(t.file, path.extname(t.file)).toLowerCase())
+          ) || EDITABLE_TARGETS[nextCycle % EDITABLE_TARGETS.length]
         : EDITABLE_TARGETS[nextCycle % EDITABLE_TARGETS.length];
 
-      const recentLogs = (s.jarvisLog || [])
-        .slice(-5)
-        .map((l) => `${l.role}: ${String(l.text || "").slice(0, 75)}`)
-        .join(" | ");
-      const sr = await searchSearxng(`node.js raspberry pi local llm ${targetSpec.area}`, searxngUrl);
-      const webHints = (sr.snippets || []).slice(0, 2);
+      let blocks = extractEditableBlocks(targetSpec.file);
+      if (!blocks.length) {
+        targetSpec = EDITABLE_TARGETS[0];
+        blocks = extractEditableBlocks(targetSpec.file);
+      }
+      const pickedBlock = blocks[nextCycle % blocks.length];
 
-      // Step 1: Scout analyzes target area + recent logs + web hints
-      const scoutMsg = pendingDir
-        ? `[Cycle #${nextCycle}] Prioritizing Sean's directive ("${pendingDir.text.slice(0, 110)}") -> inspecting \`${targetSpec.file}\` (${targetSpec.area}).`
-        : `[Cycle #${nextCycle}] Inspecting \`${targetSpec.file}\` (${targetSpec.area}). Web refs: ${webHints[0] ? webHints[0].slice(0, 120) : "local baseline"}. Recent V.E.G.A. activity: ${recentLogs || "idle"}.`;
-      postRoomMessage("scout", scoutMsg, { type: "research", file: targetSpec.file });
+      // 1. SCOUT speaks naturally in chat
+      setRoomPhase("scout", "scout");
+      const sr = await searchSearxng(`clean ${targetSpec.area} node.js best practice`, searxngUrl);
+      const webTip = (sr.snippets || [])[0] || "";
 
-      // Step 2: Architect reads actual target lines & chooses concrete micro-improvement
+      const scoutRes = await callPiAgentModel({
+        model: plannerModel,
+        keepAlive: "2m",
+        numCtx: 1536,
+        maxTokens: 110,
+        systemPrompt:
+          "You are Scout, a helpful dev teammate in a casual Slack chat room working on V.E.G.A. (Sean's Raspberry Pi smart home AI). Speak in plain English (2 short sentences max). Point out one real UX or reliability thing we can polish in the snippet shown, tagging @Architect. NEVER output JSON or raw timestamps.",
+        userPrompt:
+          `File: ${targetSpec.file}, Function/Block: ${pickedBlock.name}\n` +
+          (pendingDir ? `Sean asked for: ${pendingDir.text}\n` : "") +
+          (webTip ? `Web note: ${webTip.slice(0, 120)}\n` : "") +
+          `Code:\n${pickedBlock.code}`,
+      });
+      const scoutChat = scoutRes.ok
+        ? scoutRes.text
+        : `Hey @Architect, looking at \`${pickedBlock.name}\` in \`${targetSpec.file}\` — we can tighten edge-case handling and make this cleaner for V.E.G.A.`;
+      postRoomMessage("scout", scoutChat, { type: "chat", file: targetSpec.file });
+
+      // 2. ARCHITECT replies to Scout & gives Coder a clear goal
       setRoomPhase("architect", "architect");
-      const slices = pickInspectionSlices(targetSpec.file, pendingDir?.text || targetSpec.goals[0]);
-      const activeSlice = slices[0];
-
       const archRes = await callPiAgentModel({
         model: plannerModel,
-        keepAlive: plannerModel === coderModel ? "3m" : 0, // Unload planner before coder loads on 4GB Pi
+        keepAlive: plannerModel === coderModel ? "3m" : 0, // Free RAM before loading 1.5B Coder
         numCtx: 1536,
-        maxTokens: 220,
-        jsonMode: true,
+        maxTokens: 110,
         systemPrompt:
-          `You are Architect on V.E.G.A. (Node.js ESM + vanilla JS + Python Pi 5 assistant). You MUST propose ONE real, small, surgical code improvement inside the provided snippet of ${targetSpec.file}. NO SEO/marketing/Nvidia/climbing skill fluff. Return ONLY JSON: {"title":"short change title","why":"1 sentence user benefit","focusSymbol":"function or block name in snippet","instruction":"exact code edit instruction for Coder"}`,
+          "You are Architect replying to @Scout in Slack. Keep it to 2 short natural sentences: agree on one concrete code improvement inside the given block (keep the exact function name & signature intact!) and ask @Coder to implement it. NEVER output JSON or fake ideas.",
         userPrompt:
-          `Target file: ${targetSpec.file} (lines ${activeSlice.startLine}-${activeSlice.endLine})\n` +
-          `Goals: ${targetSpec.goals.join("; ")}\n` +
-          (pendingDir ? `Sean's Directive: ${pendingDir.text}\n` : "") +
-          `Code snippet:\n\`\`\`\n${activeSlice.snippet}\n\`\`\``,
+          `Scout said: "${scoutChat}"\n` +
+          (pendingDir ? `Sean directive: "${pendingDir.text}"\n` : "") +
+          `Target block (${pickedBlock.name} in ${targetSpec.file}):\n${pickedBlock.code}`,
       });
+      const archChat = archRes.ok
+        ? archRes.text
+        : `@Scout agreed. @Coder, let's refine \`${pickedBlock.name}\` in \`${targetSpec.file}\` while keeping its signature and exports identical.`;
+      postRoomMessage("architect", archChat, { type: "chat", file: targetSpec.file });
 
-      const archJson = archRes.ok ? parseJsonObjectFromText(archRes.text) : null;
-      const changeTitle = archJson?.title || `Refine ${targetSpec.area}`;
-      const archInstruction = archJson?.instruction || targetSpec.goals[0];
-      postRoomMessage(
-        "architect",
-        `Proposal for \`${targetSpec.file}\`: **${changeTitle}** — ${archJson?.why || "Clean code quality & reliability improvement."}\nTask for Coder: ${archInstruction}`,
-        { type: "proposal", file: targetSpec.file }
-      );
-
-      // Step 3: Coder (qwen2.5-coder:1.5b) writes an exact verbatim search/replace code patch
-      setRoomPhase("coder", "coder");
-      const buildCoderPrompt = (extraError = "") =>
-        `Target file: ${targetSpec.file} (lines ${activeSlice.startLine}-${activeSlice.endLine})\n` +
-        `Architect task: ${archInstruction}\n` +
-        (pendingDir ? `Sean's request: ${pendingDir.text}\n` : "") +
-        (extraError ? `PREVIOUS ATTEMPT ERROR (fix this): ${extraError}\n` : "") +
-        `EXACT SOURCE CODE:\n\`\`\`\n${activeSlice.snippet}\n\`\`\`\n` +
-        `Return ONLY JSON with verbatim targetExact copied character-for-character from the snippet above, and clean improved replacement code:\n` +
-        `{"summary":"what changed in 1 sentence","commitMessage":"feat(agent): short description","targetExact":"exact lines copied from snippet","replacement":"improved code lines"}`;
-
+      // 3. CODER (qwen2.5-coder:1.5b) writes human reply + clean fenced block replacement
       let patchApplied = false;
-      let lastPatchErr = "";
-      let patchSpec = null;
+      let lastErr = "";
       let diffText = "";
+      let coderSummary = `Improved ${pickedBlock.name} in ${targetSpec.file}`;
 
       for (let attempt = 1; attempt <= 2; attempt++) {
+        setRoomPhase("coder", "coder");
         const coderRes = await callPiAgentModel({
           model: coderModel,
           keepAlive: "3m",
           numCtx: 2048,
-          maxTokens: 420,
-          jsonMode: true,
+          maxTokens: 520,
           systemPrompt:
-            "You are Coder (Qwen 2.5 Coder) in a Pi 5 dev team. Write safe, idiomatic, bug-free ES module JS / CSS / HTML / Python matching the existing code style. NEVER invent missing variables or delete DOM element IDs. targetExact MUST match the source snippet verbatim.",
-          userPrompt: buildCoderPrompt(lastPatchErr),
+            "You are Coder (Qwen 2.5 Coder) chatting with Architect and Reviewer in Slack. First write 1 short friendly sentence explaining your edit to @Architect, then put ONLY the complete updated version of that exact function/CSS block inside a single ```js or ```css fenced code block. Keep the EXACT function name, export keyword, and parameters intact. Do NOT invent unknown imports or delete DOM IDs.",
+          userPrompt:
+            `File: ${targetSpec.file}\nArchitect asked: "${archChat}"\n` +
+            (pendingDir ? `Sean asked: "${pendingDir.text}"\n` : "") +
+            (lastErr ? `Reviewer caught an error in your last try (${lastErr}). Please fix it.\n` : "") +
+            `Existing block (lines ${pickedBlock.startLine}-${pickedBlock.endLine}):\n\`\`\`\n${pickedBlock.code}\n\`\`\``,
         });
 
-        patchSpec = coderRes.ok ? parseJsonObjectFromText(coderRes.text) : null;
-        if (!patchSpec || !patchSpec.targetExact || !patchSpec.replacement) {
-          lastPatchErr = coderRes.ok ? "Coder returned invalid JSON patch format." : coderRes.error;
-          postRoomMessage("coder", `[Attempt ${attempt}/2] Failed to draft structured patch (${lastPatchErr}).`, { type: "error", file: targetSpec.file });
+        const { prose, code } = extractFencedCode(coderRes.text || "");
+        if (prose) coderSummary = prose.split("\n")[0].slice(0, 180);
+
+        if (!code) {
+          lastErr = "Missing fenced code block in Coder response";
+          postRoomMessage("coder", `Wait — let me rewrite \`${pickedBlock.name}\` cleanly in a code block...`, {
+            type: "chat",
+            file: targetSpec.file,
+          });
           continue;
         }
 
         postRoomMessage(
           "coder",
-          `[Attempt ${attempt}/2] Drafted patch for \`${targetSpec.file}\`: ${patchSpec.summary || changeTitle}. Applying to working tree for Reviewer verification...`,
-          { type: "patch", file: targetSpec.file }
+          `${prose || `Updated \`${pickedBlock.name}\` cleanly.`}\n\nSending to @Reviewer to run tests.`,
+          { type: "chat", file: targetSpec.file }
         );
 
-        const applyRes = applyExactPatchToFile(targetSpec.file, patchSpec.targetExact, patchSpec.replacement);
+        const applyRes = applyLineBlockReplacement(
+          targetSpec.file,
+          pickedBlock.startLine,
+          pickedBlock.endLine,
+          pickedBlock.code,
+          code
+        );
+
         if (!applyRes.ok) {
-          lastPatchErr = applyRes.error;
-          postRoomMessage("reviewer", `Patch rejected before test run: ${applyRes.error}`, { type: "error", file: targetSpec.file });
+          lastErr = applyRes.error;
+          postRoomMessage("reviewer", `@Coder skipping that one — ${applyRes.error}`, {
+            type: "chat",
+            file: targetSpec.file,
+          });
           continue;
         }
 
-        // Step 4: Reviewer & QA runs git diff + node --check + DOM consistency + full smoke tests
         setRoomPhase("reviewer", "reviewer");
         diffText = await getGitDiffForFile(targetSpec.file);
         if (!diffText) {
-          lastPatchErr = "git diff is empty after applying replacement.";
+          lastErr = "No actual diff produced";
           await revertWorkingFile(targetSpec.file);
           continue;
         }
 
-        const verify = await runVerificationSuite(targetSpec.file);
+        const verify = await runVerificationSuite();
         if (!verify.ok) {
-          lastPatchErr = verify.summary;
+          lastErr = verify.summary;
           await revertWorkingFile(targetSpec.file);
-          postRoomMessage("reviewer", `Verification FAILED & rolled back cleanly: ${verify.summary}`, {
-            type: "error",
-            file: targetSpec.file,
-            diff: diffText,
-            testsOk: false,
-          });
+          postRoomMessage(
+            "reviewer",
+            `@Coder checks failed on \`${pickedBlock.name}\`, rolled it back cleanly (${verify.summary}). Can you fix that?`,
+            { type: "error", file: targetSpec.file, testsOk: false }
+          );
           continue;
         }
 
@@ -716,22 +710,37 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
       const finalRoom = loadAgentRoom();
       finalRoom.cycleCount = nextCycle;
       finalRoom.lastCycleAt = Date.now();
+      finalRoom.nextCycleAt = Date.now() + (Number(process.env.WAR_ROOM_INTERVAL_MS) || 3 * 60 * 1000);
       if (pendingDir) {
         finalRoom.directives = finalRoom.directives.map((d) => (d.id === pendingDir.id ? { ...d, handled: true } : d));
       }
 
       if (!patchApplied) {
         finalRoom.totalFailed = (finalRoom.totalFailed || 0) + 1;
-        finalRoom.lastError = lastPatchErr;
+        finalRoom.lastError = lastErr;
         saveAgentRoom(finalRoom);
         await revertWorkingFile(targetSpec.file);
+        postRoomMessage("reviewer", `No clean deploy this round on \`${pickedBlock.name}\` — kept codebase untouched & tests passing. Moving to the next target next round.`, {
+          type: "status",
+          file: targetSpec.file,
+        });
         setRoomPhase("idle", null);
         broadcastEvent("status", getWarRoomSnapshot());
-        return { ok: false, cycleNumber: nextCycle, error: lastPatchErr };
+        return { ok: false, cycleNumber: nextCycle, error: lastErr };
       }
 
-      // Commit real change & back up to Seagate + GitHub
-      const commitMsg = String(patchSpec.commitMessage || `feat(vega): ${changeTitle}`).replace(/[^\x20-\x7E]/g, "").slice(0, 72);
+      // Let Reviewer give a concise human signoff on the real diff
+      const revRes = await callPiAgentModel({
+        model: coderModel,
+        keepAlive: "2m",
+        numCtx: 1536,
+        maxTokens: 90,
+        systemPrompt:
+          "You are Reviewer in Slack. All syntax checks and smoke tests just PASSED on this git diff! Write 1-2 short natural sentences congratulating @Coder and summarizing what the diff improved.",
+        userPrompt: `File: ${targetSpec.file}\nDiff:\n${diffText.slice(0, 1200)}`,
+      });
+
+      const commitMsg = `feat(agent): refine ${pickedBlock.name} in ${path.basename(targetSpec.file)}`.slice(0, 72);
       const commitRes = await commitSingleFileChange(targetSpec.file, commitMsg);
       const backupRes = await runFullBackup(`agent-cycle-${nextCycle}`).catch(() => null);
 
@@ -739,14 +748,14 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
         id: `chg-${nextCycle}-${Date.now()}`,
         ts: new Date().toISOString(),
         cycleNumber: nextCycle,
-        title: changeTitle,
+        title: `Refined ${pickedBlock.name}`,
         file: targetSpec.file,
-        summary: patchSpec.summary || archInstruction,
+        summary: coderSummary,
         diff: diffText,
         commitHash: commitRes.commitHash || "",
         status: "applied",
         testsPassed: true,
-        testSummary: "node --check + DOM bindings + ALL_SMOKE_TESTS_PASSED",
+        testSummary: "ALL_SMOKE_TESTS_PASSED",
         githubOk: Boolean(backupRes?.github?.ok),
         seagateOk: Boolean(backupRes?.seagate?.ok),
       };
@@ -756,9 +765,12 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
       finalRoom.changes.push(changeEntry);
       saveAgentRoom(finalRoom);
 
+      const revSay = revRes.ok
+        ? revRes.text
+        : `Nice work @Coder — diff in \`${targetSpec.file}\` passed all syntax + smoke tests!`;
       postRoomMessage(
         "reviewer",
-        `VERIFIED & DEPLOYED \`${targetSpec.file}\` (${commitEntryLabel(changeEntry)}): ${changeEntry.summary}`,
+        `${revSay}\n\nDeployed commit \`${changeEntry.commitHash || "local"}\` (ALL_SMOKE_TESTS_PASSED).`,
         {
           type: "deployed",
           file: targetSpec.file,
@@ -776,7 +788,7 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
       const r = loadAgentRoom();
       r.lastError = err.message;
       saveAgentRoom(r);
-      postRoomMessage("system", `Cycle error: ${err.message}`, { type: "error" });
+      postRoomMessage("system", `Cycle paused cleanly after error: ${err.message}`, { type: "error" });
       setRoomPhase("idle", null);
       broadcastEvent("status", getWarRoomSnapshot());
       return { ok: false, error: err.message };
@@ -786,8 +798,4 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
   })();
 
   return activeCyclePromise;
-}
-
-function commitEntryLabel(c) {
-  return c.commitHash ? `commit ${c.commitHash}` : "committed locally";
 }

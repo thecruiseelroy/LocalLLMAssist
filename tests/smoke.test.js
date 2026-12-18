@@ -7,7 +7,7 @@ import { getScheduleMode, checkUiDomConsistency, buildPlanMarkdown, isWorkOrSeoC
 import { getEdmontonDateParts } from "../src/services/newsletterService.js";
 import { runGameAgentNightlyStep } from "../src/services/gameAgentService.js";
 import { hashPassword } from "../src/services/authService.js";
-import { isEditableFileAllowed, applyExactPatchToFile } from "../src/services/agentWarRoomService.js";
+import { isEditableFileAllowed, applyExactPatchToFile, extractEditableBlocks, extractFencedCode } from "../src/services/agentWarRoomService.js";
 
 const server = createServer();
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -266,6 +266,11 @@ try {
   assert.equal(isEditableFileAllowed(".env"), false);
   assert.equal(applyExactPatchToFile("src/services/authService.js", "export function hashPassword", "tamper").ok, false);
   assert.equal(applyExactPatchToFile("src/services/geminiService.js", "tiny", "replacement").ok, false);
+  const blocks = extractEditableBlocks("src/services/factCacheService.js");
+  assert.ok(blocks.length >= 2);
+  const fenced = extractFencedCode("Sure @Architect!\n```js\nfunction demo() { return 1; }\n```");
+  assert.equal(fenced.prose, "Sure @Architect!");
+  assert.equal(fenced.code, "function demo() { return 1; }");
 
   console.log("ALL_SMOKE_TESTS_PASSED");
 } finally {
