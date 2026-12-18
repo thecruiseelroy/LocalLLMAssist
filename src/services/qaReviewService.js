@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 
 import { broadcastRoomEvent } from "./agentWarRoomService.js";
 import { boostTeamHappiness } from "./rewardsService.js";
+import { escalateToExecutivePressRoom } from "./executivePressService.js";
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -286,6 +287,17 @@ export async function runQaReviewAudit(trigger = "auto") {
 
       if (allGreen) {
         boostTeamHappiness(1);
+      }
+
+      // If QA Ops pushed new commits to GitHub, escalate QA -> PM QA & Ops -> Manager -> Steve (CEO) Press Brief!
+      if (gitCheck.actions.some((a) => /pushed/i.test(a))) {
+        escalateToExecutivePressRoom({
+          team: "qa",
+          title: `QA & Release Sync (${gitCheck.headHash})`,
+          commitHash: gitCheck.headHash,
+          summary: gitCheck.actions.join(" • "),
+          publishPressRelease: true,
+        }).catch(() => {});
       }
 
       postQaRoomMessage(

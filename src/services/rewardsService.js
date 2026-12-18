@@ -11,7 +11,11 @@ const REWARDS_FILE = path.join(DATA_DIR, "agentRewards.json");
 export const COOP_EQUAL_BASE_SALARY = 150000;
 
 export const AGENT_COMP_TABLE = {
-  manager: { id: "manager", name: "Manager", role: "Delivery & QA Manager", color: "#06b6d4", baseSalary: COOP_EQUAL_BASE_SALARY },
+  ceo: { id: "ceo", name: "Steve (CEO)", role: "Chief Executive Officer • Visionary", color: "#f8fafc", baseSalary: COOP_EQUAL_BASE_SALARY },
+  manager: { id: "manager", name: "Manager", role: "VP of Engineering & Delivery", color: "#06b6d4", baseSalary: COOP_EQUAL_BASE_SALARY },
+  pm_dev: { id: "pm_dev", name: "PM Dev", role: "Engineering Project Manager", color: "#38bdf8", baseSalary: COOP_EQUAL_BASE_SALARY },
+  pm_moonshot: { id: "pm_moonshot", name: "PM Moonshot", role: "Moonshot R&D Project Manager", color: "#c084fc", baseSalary: COOP_EQUAL_BASE_SALARY },
+  pm_qa: { id: "pm_qa", name: "PM QA & Ops", role: "QA & Release Project Manager", color: "#22d3ee", baseSalary: COOP_EQUAL_BASE_SALARY },
   scout: { id: "scout", name: "Scout", role: "App Researcher", color: "#38bdf8", baseSalary: COOP_EQUAL_BASE_SALARY },
   architect: { id: "architect", name: "Architect", role: "Tech Lead", color: "#a78bfa", baseSalary: COOP_EQUAL_BASE_SALARY },
   coder_alpha: { id: "coder_alpha", name: "Coder Alpha", role: "Lead Dev • Qwen 3.5", color: "#34d399", baseSalary: COOP_EQUAL_BASE_SALARY },

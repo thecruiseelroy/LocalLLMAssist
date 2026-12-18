@@ -327,6 +327,17 @@ try {
   assert.equal(qaBody.ok, true);
   assert.ok(qaBody.report?.git?.branch);
 
+  // 17. Fortune 500 PM -> Manager -> Steve (CEO) Press Room endpoint
+  const pressRes = await fetch(`${base}/api/press/brief`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ team: "dev", title: "Smoke Test Keynote", commitHash: "abc1234" }),
+  });
+  assert.equal(pressRes.status, 200);
+  const pressBody = await pressRes.json();
+  assert.equal(pressBody.ok, true);
+  assert.ok(pressBody.brief?.body.includes("Press Release"));
+
   console.log("ALL_SMOKE_TESTS_PASSED");
 } finally {
   server.close();

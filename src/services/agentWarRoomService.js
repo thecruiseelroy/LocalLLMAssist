@@ -15,6 +15,7 @@ import {
   buildWinningIdeasContext,
 } from "./rewardsService.js";
 import { runTeamBuildingEvent } from "./teamBuildingService.js";
+import { escalateToExecutivePressRoom } from "./executivePressService.js";
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -69,7 +70,11 @@ export const EDITABLE_TARGETS = [
 ];
 
 export const AGENT_PROFILES = {
-  manager: { id: "manager", name: "Manager", role: "Delivery & QA Manager", color: "#06b6d4", badge: "MANAGER" },
+  ceo: { id: "ceo", name: "Steve (CEO)", role: "Chief Executive Officer • Visionary", color: "#f8fafc", badge: "CEO" },
+  manager: { id: "manager", name: "Manager", role: "VP of Engineering & Delivery", color: "#06b6d4", badge: "VP • MGR" },
+  pm_dev: { id: "pm_dev", name: "PM Dev", role: "Engineering Project Manager", color: "#38bdf8", badge: "PM • DEV" },
+  pm_moonshot: { id: "pm_moonshot", name: "PM Moonshot", role: "Moonshot R&D Project Manager", color: "#c084fc", badge: "PM • R&D" },
+  pm_qa: { id: "pm_qa", name: "PM QA & Ops", role: "QA & Release Project Manager", color: "#22d3ee", badge: "PM • QA" },
   scout: { id: "scout", name: "Scout", role: "App Researcher", color: "#38bdf8", badge: "SCOUT" },
   architect: { id: "architect", name: "Architect", role: "Tech Lead", color: "#a78bfa", badge: "ARCHITECT" },
   coder: { id: "coder", name: "Coder Squad", role: "3-Model Local Dev Team", color: "#34d399", badge: "CODERS" },
@@ -213,7 +218,11 @@ export function loadAgentRoom() {
     currentPhase: "brainstorming",
     activeAgent: null,
     agentWork: {
-      manager: "Checking in on Moonshot queue & keeping squad on track",
+      ceo: "Crafting Steve Jobs-style keynotes in #PRESS-ROOM",
+      manager: "VP overseeing PM Dev, PM Moonshot & PM QA",
+      pm_dev: "Managing Core Engineering & Moonshot execution",
+      pm_moonshot: "Managing Nova, Orion & Lyra R&D sprints",
+      pm_qa: "Managing Pi 5 QA Ops & GitHub sync",
       scout: "Standing by (paused while Moonshot tasks are queued)",
       architect: "Planning the next app upgrade",
       coder_alpha: "Ready in #coders-private-room (Qwen 3.5)",
@@ -1530,6 +1539,16 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
           runTeamBuildingEvent(`5-ship-milestone-${coopRes.shipNumber}`).catch(() => {});
         }, 1500);
       }
+
+      // Fortune 500 Chain: Engineering -> PM Dev -> Manager -> Steve (CEO) Press Release on every GitHub push!
+      escalateToExecutivePressRoom({
+        team: "dev",
+        title: activeTask?.title || changeEntry.title,
+        commitHash: changeEntry.commitHash || "",
+        file: targetSpec.file,
+        summary: `${changeEntry.summary} (${ghStatus})`,
+        publishPressRelease: true,
+      }).catch(() => {});
 
       setAgentActivity("scout", "Picking the next app upgrade to brainstorm", "idle");
       broadcastEvent("change", changeEntry);

@@ -12,6 +12,7 @@ import {
   classifyIdeaType,
   buildWinningIdeasContext,
 } from "./rewardsService.js";
+import { escalateToExecutivePressRoom } from "./executivePressService.js";
 import {
   broadcastRoomEvent,
   postRoomMessage,
@@ -621,6 +622,13 @@ export async function runMoonshotCycle(trigger = "auto") {
           notes: orionText.slice(0, 180),
         });
         triggerDancePartyCelebration(proposal);
+        // Report Moonshot R&D approval up the chain: R&D -> PM Moonshot -> Manager -> CEO
+        escalateToExecutivePressRoom({
+          team: "moonshot",
+          title: `Moonshot #${num}: ${title}`,
+          summary: `Passed Devil's Advocate & Coder Squad review — queued for immediate build.`,
+          publishPressRelease: false,
+        }).catch(() => {});
       } else {
         recordAgentReward({
           agentId: "coder_beta",

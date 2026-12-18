@@ -57,6 +57,7 @@ import {
 import { getRewardsSnapshot, grantSeanBonus } from "./services/rewardsService.js";
 import { getTeamBuildingSnapshot, runTeamBuildingEvent } from "./services/teamBuildingService.js";
 import { getQaRoomSnapshot, postQaRoomMessage, runQaReviewAudit } from "./services/qaReviewService.js";
+import { getPressRoomSnapshot, postPressRoomMessage, escalateToExecutivePressRoom } from "./services/executivePressService.js";
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -228,8 +229,8 @@ export function createServer() {
         }
       }
 
-      // Multi-Agent War Room, Coder Squad, Moonshot Lab & QA Review Room Routes
-      if (req.method === "GET" && (pathname === "/agents" || pathname === "/coders" || pathname === "/moonshot" || pathname === "/qa")) {
+      // Multi-Agent War Room, Coder Squad, Moonshot Lab, QA Review Room & CEO Press Room Routes
+      if (req.method === "GET" && (pathname === "/agents" || pathname === "/coders" || pathname === "/moonshot" || pathname === "/qa" || pathname === "/press")) {
         res.setHeader("Cache-Control", "no-store");
         serveStatic("/agents.html", res);
         return;
@@ -251,6 +252,7 @@ export function createServer() {
           rewards: getRewardsSnapshot(),
           teamBuilding: getTeamBuildingSnapshot(),
           qa: getQaRoomSnapshot(),
+          press: getPressRoomSnapshot(),
           scheduleMode: getScheduleMode(),
           tunnelUrl: getPublicTunnelUrl(),
           recentCommits,
@@ -318,6 +320,29 @@ export function createServer() {
         const body = await readJsonBody(req);
         const msg = postQaRoomMessage("sean", body.text, { agentName: "Sean", role: "Owner", color: "#f472b6", badge: "OWNER", type: "user" });
         runQaReviewAudit("sean-request").catch(() => {});
+        return sendJson(res, 200, { ok: true, message: msg });
+      }
+      if (req.method === "POST" && pathname === "/api/press/brief") {
+        const body = await readJsonBody(req);
+        const result = await escalateToExecutivePressRoom({
+          team: body.team || "dev",
+          title: body.title || "V.E.G.A. Executive Release Update",
+          commitHash: body.commitHash || "",
+          file: body.file || "V.E.G.A. Platform",
+          summary: body.summary || "Latest verified upgrades across Engineering, Moonshot R&D, and QA Ops.",
+          publishPressRelease: true,
+        });
+        return sendJson(res, 200, result);
+      }
+      if (req.method === "POST" && pathname === "/api/press/chat") {
+        const body = await readJsonBody(req);
+        const msg = postPressRoomMessage("sean", body.text, { agentName: "Sean", role: "Board Chair", color: "#f472b6", badge: "CHAIR", type: "user" });
+        escalateToExecutivePressRoom({
+          team: "dev",
+          title: body.text.slice(0, 70),
+          summary: `Board Chair Sean requested a keynote press brief: "${body.text}"`,
+          publishPressRelease: true,
+        }).catch(() => {});
         return sendJson(res, 200, { ok: true, message: msg });
       }
       if (req.method === "POST" && pathname === "/api/agents/ship") {
