@@ -57,9 +57,9 @@
     button.gold:hover { background: rgba(251, 191, 36, 0.25); }
 
     .layout {
-      flex: 1; min-height: 0; display: grid; grid-template-columns: 265px minmax(380px, 1.35fr) minmax(340px, 1fr); gap: 12px; padding: 12px;
+      flex: 1; min-height: 0; display: grid; grid-template-columns: 235px minmax(460px, 1.75fr) 340px; gap: 14px; padding: 14px;
     }
-    @media (max-width: 1080px) {
+    @media (max-width: 1120px) {
       body { height: auto; min-height: 100vh; }
       .layout { grid-template-columns: 1fr; }
     }
@@ -87,40 +87,43 @@
     }
     .agent-work { font-size: 0.84rem; color: #b9e4ff; margin-top: 6px; padding-top: 6px; border-top: 1px solid #12293e; line-height: 1.4; }
 
-    /* ChatGPT-style scannable message cards */
+    /* ChatGPT-style airy, breathable message cards */
     .msg {
-      padding: 15px 18px; border-radius: 13px; background: #08131f; border: 1px solid #163148; margin-bottom: 13px;
+      padding: 20px 24px; border-radius: 14px; background: #08131f; border: 1px solid #163148; margin-bottom: 18px;
     }
     .msg.user { background: #16112c; border-color: #6b43ad; }
     .msg.deployed { border-color: rgba(52, 211, 153, 0.55); background: rgba(14, 45, 34, 0.42); }
-    .msg-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .msg-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 14px; }
     .badge {
-      font-size: 0.78rem; font-weight: 900; padding: 3px 10px; border-radius: 999px;
+      font-size: 0.82rem; font-weight: 900; padding: 4px 11px; border-radius: 999px;
       background: #102a40; letter-spacing: 0.04em;
     }
-    .msg-ts { font-size: 0.78rem; color: var(--muted); }
+    .msg-ts { font-size: 0.82rem; color: var(--muted); }
 
-    /* 1rem Lato scannable Markdown typography */
+    /* 1rem Lato scannable ChatGPT-style Markdown typography */
     .msg-body {
       font-family: "Lato", system-ui, sans-serif;
       font-size: 1rem;
-      line-height: 1.68;
+      line-height: 1.78;
+      letter-spacing: 0.01em;
       color: var(--text);
+      max-width: 72ch;
       word-break: break-word;
     }
-    .msg-body p { margin: 0 0 11px; }
+    .msg-body p { margin: 0 0 14px; }
     .msg-body p:last-child { margin-bottom: 0; }
     .msg-body h2, .msg-body h3, .msg-body h4 {
-      margin: 4px 0 9px; font-weight: 900; line-height: 1.35; color: #ffffff;
+      margin: 6px 0 12px; font-weight: 900; line-height: 1.38; color: #ffffff;
     }
-    .msg-body h2 { font-size: 1.15rem; color: #7dd3fc; }
-    .msg-body h3 { font-size: 1.06rem; color: #bae6fd; }
-    .msg-body h4 { font-size: 1rem; color: #e0f2fe; }
+    .msg-body h2 { font-size: 1.2rem; color: #7dd3fc; }
+    .msg-body h3 { font-size: 1.12rem; color: #bae6fd; }
+    .msg-body h4 { font-size: 1.04rem; color: #e0f2fe; }
     .msg-body ul, .msg-body ol {
-      margin: 6px 0 11px; padding-left: 22px;
+      margin: 10px 0 14px; padding-left: 24px;
     }
     .msg-body ul:last-child, .msg-body ol:last-child { margin-bottom: 0; }
-    .msg-body li { margin-bottom: 6px; padding-left: 2px; }
+    .msg-body li { margin-bottom: 10px; padding-left: 4px; }
+    .msg-body li::marker { color: var(--accent); }
     .msg-body li:last-child { margin-bottom: 0; }
     .msg-body strong { color: #ffffff; font-weight: 900; }
     .msg-body em { color: #cde8ff; font-style: italic; }
@@ -288,6 +291,6 @@
     </div>
   </div>
 
-  <script src="/agents.js"></script>
+  <script src="/agents.js?v=20261218b"></script>
 </body>
 </html>

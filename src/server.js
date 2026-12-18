@@ -120,7 +120,10 @@ function serveStatic(reqPath, res) {
     return false;
   }
   const ext = path.extname(resolved).toLowerCase();
-  res.writeHead(200, { "Content-Type": MIME_TYPES[ext] || "application/octet-stream" });
+  res.writeHead(200, {
+    "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
+    "Cache-Control": "no-store, no-cache, must-revalidate",
+  });
   fs.createReadStream(resolved).pipe(res);
   return true;
 }
