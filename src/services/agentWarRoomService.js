@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { store } from "../store.js";
-import { checkVoiceHealth } from "./geminiService.js";
+import { searchSearxng, checkVoiceHealth } from "./geminiService.js";
 import { runFullBackup } from "./backupService.js";
 
 const execFileAsync = promisify(execFile);
@@ -70,6 +70,7 @@ export const AGENT_PROFILES = {
 
 const listeners = new Set();
 let activeCyclePromise = null;
+let activeCycleStartedAt = 0;
 let liveLoopTimer = null;
 
 export function subscribeAgentRoom(fn) {
@@ -233,7 +234,7 @@ async function callPiAgentModel({ model, systemPrompt, userPrompt, maxTokens = 1
           { role: "user", content: userPrompt },
         ],
       }),
-      signal: AbortSignal.timeout(90000),
+      signal: AbortSignal.timeout(45000),
     });
     if (!resp.ok) return { ok: false, error: `Ollama HTTP ${resp.status}` };
     const data = await resp.json();
@@ -461,24 +462,27 @@ export async function handleSeanChatMessage(text) {
   room.directives.push({ id: msg.id, text: clean, ts: msg.ts, handled: false });
   saveAgentRoom(room);
 
-  // Fire fast async reply from Architect so Sean gets a live response within seconds
+  // Fire fast async reply from Architect without stalling an active coding cycle
   setTimeout(async () => {
     try {
-      setAgentActivity("architect", `Reading Sean's message...`, "chatting");
+      if (!activeCyclePromise) {
+        setAgentActivity("architect", `Reading Sean's message...`, "chatting");
+      }
       const r = await callPiAgentModel({
         model: getPlannerModel(),
-        keepAlive: "5m",
+        keepAlive: "8m",
         numCtx: 1024,
-        maxTokens: 90,
+        maxTokens: 85,
         systemPrompt:
-          "You are Architect chatting with Sean and your dev team (@Scout, @Coder, @Reviewer) in a live Slack room building V.E.G.A. Reply naturally to Sean in 1-2 casual sentences and pull @Scout or @Coder into the plan.",
+          "You are Architect chatting with Sean and your dev team (@Scout, @Coder, @Reviewer) in a live Slack room building V.E.G.A. Reply naturally to Sean in 1-2 casual sentences and kick off @Scout and @Coder on it right now.",
         userPrompt: `Sean just said in chat: "${clean}"`,
       });
       postRoomMessage(
         "architect",
-        r.ok ? r.text : `Love that idea, @Sean — @Scout and @Coder, let's jump on "${clean.slice(0, 80)}" right now!`
+        r.ok ? r.text : `Got it @Sean — @Scout and @Coder, jumping on "${clean.slice(0, 80)}" right now!`
       );
-      if (!activeCyclePromise) {
+      if (!activeCyclePromise || Date.now() - activeCycleStartedAt > 180000) {
+        activeCyclePromise = null;
         runAgentWarRoomCycle("sean-chat").catch(() => {});
       }
     } catch {}
@@ -505,7 +509,8 @@ function getRecentChatContext(limit = 6) {
 }
 
 export async function runAgentWarRoomCycle(trigger = "auto") {
-  if (activeCyclePromise) return activeCyclePromise;
+  if (activeCyclePromise && Date.now() - activeCycleStartedAt < 180000) return activeCyclePromise;
+  activeCycleStartedAt = Date.now();
 
   activeCyclePromise = (async () => {
     const s = store.get();
@@ -516,17 +521,31 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
 
     const plannerModel = getPlannerModel();
     const coderModel = getCoderModel();
+    const searxngUrl = s.settings.searxngUrl || "http://127.0.0.1:8888";
 
     try {
       const room = loadAgentRoom();
       const nextCycle = (room.cycleCount || 0) + 1;
-      const pendingDir = (room.directives || []).find((d) => !d.handled);
+      const pendingDirs = (room.directives || []).filter((d) => !d.handled);
+      const combinedDir = pendingDirs.map((d) => d.text).join(" | ").slice(0, 320);
+      const dirLow = combinedDir.toLowerCase();
 
-      let targetSpec = pendingDir
-        ? EDITABLE_TARGETS.find((t) =>
-            pendingDir.text.toLowerCase().includes(path.basename(t.file, path.extname(t.file)).toLowerCase())
-          ) || EDITABLE_TARGETS[nextCycle % EDITABLE_TARGETS.length]
-        : EDITABLE_TARGETS[nextCycle % EDITABLE_TARGETS.length];
+      // Match Sean's directive to the right UI/Voice/AI file when present
+      let targetSpec = null;
+      if (combinedDir) {
+        if (/\b(css|style|glow|modern|5inch|5-inch|touch|display|design|look|ui)\b/.test(dirLow)) {
+          targetSpec = EDITABLE_TARGETS.find((t) => t.file === (nextCycle % 2 === 0 ? "public/styles.css" : "public/app.js"));
+        } else if (/\b(voice|mic|speak|assistant|always on|wake|command|ai)\b/.test(dirLow)) {
+          targetSpec = EDITABLE_TARGETS.find((t) => t.file === "src/services/geminiService.js");
+        } else if (/\b(light|govee)\b/.test(dirLow)) {
+          targetSpec = EDITABLE_TARGETS.find((t) => t.file === "src/services/lightsService.js");
+        } else if (/\b(thermostat|nest|temp)\b/.test(dirLow)) {
+          targetSpec = EDITABLE_TARGETS.find((t) => t.file === "src/services/climateService.js");
+        }
+      }
+      if (!targetSpec) {
+        targetSpec = EDITABLE_TARGETS[nextCycle % EDITABLE_TARGETS.length];
+      }
 
       let blocks = extractEditableBlocks(targetSpec.file);
       if (!blocks.length) {
@@ -535,23 +554,30 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
       }
       const pickedBlock = blocks[nextCycle % blocks.length];
 
-      // TURN 1: SCOUT kicks off a lively brainstorm in chat
-      setAgentActivity("scout", `Brainstorming upgrades in ${targetSpec.file}`, "brainstorming");
+      // TURN 1: SCOUT googles best practices via SearXNG & kicks off a lively brainstorm in chat
+      setAgentActivity("scout", `Googling ideas & inspecting ${targetSpec.file}`, "brainstorming");
+      const webQuery = combinedDir
+        ? `Raspberry Pi 5 inch touchscreen always on AI voice assistant ${targetSpec.area}`
+        : `Raspberry Pi always on AI assistant ${targetSpec.area} best practices`;
+      const sr = await searchSearxng(webQuery, searxngUrl);
+      const webTip = (sr.snippets || []).slice(0, 2).join(" | ");
+
       const scoutRes = await callPiAgentModel({
         model: plannerModel,
-        keepAlive: "5m",
+        keepAlive: "8m",
         numCtx: 1280,
         maxTokens: 95,
         systemPrompt:
-          "You are Scout in a lively dev team chat room building V.E.G.A. (Sean's Raspberry Pi home AI). Start a natural, casual 2-sentence brainstorm with @Architect & @Coder about improving the app based on the code below. Talk like a real teammate ('Hey team, what if we...'). No bullet lists, no JSON.",
+          "You are Scout in a lively dev team chat room building V.E.G.A. (Sean's Raspberry Pi 5-inch touch screen AI). Share 1 useful insight from your web search and propose a concrete improvement to the code block below in 2 casual sentences, tagging @Architect & @Coder. No JSON.",
         userPrompt:
-          `Recent chat:\n${getRecentChatContext(4) || "(fresh morning standup)"}\n` +
-          (pendingDir ? `Sean asked for: ${pendingDir.text}\n` : "") +
+          `Recent chat:\n${getRecentChatContext(4) || "(fresh standup)"}\n` +
+          (combinedDir ? `Sean's priorities: ${combinedDir}\n` : "") +
+          (webTip ? `Web search findings: ${webTip.slice(0, 220)}\n` : "") +
           `Looking at ${targetSpec.file} -> ${pickedBlock.name}:\n${pickedBlock.code}`,
       });
       const scoutText = scoutRes.ok
         ? scoutRes.text
-        : `Hey team, I was just checking \`${pickedBlock.name}\` in \`${targetSpec.file}\` — @Architect, what do you think about tightening this up so V.E.G.A. feels snappier?`;
+        : `Hey @Architect @Coder, just researched ${targetSpec.area} and looked at \`${pickedBlock.name}\` in \`${targetSpec.file}\` — let's modernize this for Sean's 5-inch Pi display!`;
       postRoomMessage("scout", scoutText, { file: targetSpec.file });
 
       // TURN 2: ARCHITECT discusses with Scout & asks Coder
@@ -605,7 +631,7 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
             "You are Coder (Qwen 2.5 Coder) chatting with @Architect and @Reviewer. First write 1 short friendly sentence explaining your code update, then put ONLY the complete improved function or CSS block inside a single ```js or ```css fenced code block. Keep the EXACT function name, export keyword, and parameters intact.",
           userPrompt:
             `Team chat:\n${getRecentChatContext(4)}\n` +
-            (pendingDir ? `Sean asked: "${pendingDir.text}"\n` : "") +
+            (combinedDir ? `Sean's priorities: "${combinedDir}"\n` : "") +
             (lastErr ? `Fix this issue from last try: ${lastErr}\n` : "") +
             `Existing block in ${targetSpec.file}:\n\`\`\`\n${pickedBlock.code}\n\`\`\``,
         });
@@ -655,8 +681,9 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
       const finalRoom = loadAgentRoom();
       finalRoom.cycleCount = nextCycle;
       finalRoom.lastCycleAt = Date.now();
-      if (pendingDir) {
-        finalRoom.directives = finalRoom.directives.map((d) => (d.id === pendingDir.id ? { ...d, handled: true } : d));
+      if (pendingDirs.length) {
+        const handledIds = new Set(pendingDirs.map((d) => d.id));
+        finalRoom.directives = finalRoom.directives.map((d) => (handledIds.has(d.id) ? { ...d, handled: true } : d));
       }
 
       if (!patchApplied) {
@@ -737,18 +764,19 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
   return activeCyclePromise;
 }
 
-// Continuous live agent conversation & building loop (new brainstorm every ~25s after previous ends)
+// Continuous live agent conversation & building loop (zero long waits — starts next round in 3s)
 export function startLiveWarRoomLoop() {
   if (process.env.NODE_ENV === "test" || liveLoopTimer) return;
   const runNext = async () => {
     try {
-      if (!activeCyclePromise) {
+      if (!activeCyclePromise || Date.now() - activeCycleStartedAt > 180000) {
+        activeCyclePromise = null;
         await runAgentWarRoomCycle("live-auto");
       }
     } catch {}
-    liveLoopTimer = setTimeout(runNext, 25000);
+    liveLoopTimer = setTimeout(runNext, 3000);
     liveLoopTimer.unref?.();
   };
-  liveLoopTimer = setTimeout(runNext, 6000);
+  liveLoopTimer = setTimeout(runNext, 2500);
   liveLoopTimer.unref?.();
 }
