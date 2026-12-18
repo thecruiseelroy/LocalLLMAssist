@@ -199,14 +199,16 @@ export function createServer() {
         });
       }
 
-      // Require authenticated session for all non-LAN / external proxy traffic
-      const auth = getAuthenticatedUser(req);
-      if (!auth.authenticated) {
-        if (pathname.startsWith("/api/")) {
-          return sendJson(res, 401, { ok: false, error: "Authentication required", loginUrl: "/login" });
+      // External auth gate is opt-in (set AGENT_REQUIRE_AUTH=true in .env to require login)
+      if (process.env.AGENT_REQUIRE_AUTH === "true") {
+        const auth = getAuthenticatedUser(req);
+        if (!auth.authenticated) {
+          if (pathname.startsWith("/api/")) {
+            return sendJson(res, 401, { ok: false, error: "Authentication required", loginUrl: "/login" });
+          }
+          res.writeHead(302, { Location: `/login?next=${encodeURIComponent(pathname)}` });
+          return res.end();
         }
-        res.writeHead(302, { Location: `/login?next=${encodeURIComponent(pathname)}` });
-        return res.end();
       }
 
       // Multi-Agent War Room & Code Dashboard Routes
@@ -732,7 +734,7 @@ export function attachWarRoomWebSocket(server) {
   server.on("upgrade", (req, socket, head) => {
     const reqUrl = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
     if (reqUrl.pathname !== "/ws/agents") return;
-    if (!getAuthenticatedUser(req).authenticated) {
+    if (process.env.AGENT_REQUIRE_AUTH === "true" && !getAuthenticatedUser(req).authenticated) {
       socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
       socket.destroy();
       return;

@@ -209,24 +209,32 @@ try {
   const loginHtml = await loginPage.text();
   assert.ok(loginHtml.includes("V.E.G.A. AGENT PORTAL"));
 
-  // Simulated external tunnel traffic must be gated by session auth
-  const extDeniedApi = await fetch(`${base}/api/agents/state`, {
-    headers: { "x-forwarded-for": "203.0.113.5" },
-  });
-  assert.equal(extDeniedApi.status, 401);
-
-  const extDeniedPage = await fetch(`${base}/agents`, {
+  // Open access by default (even over forwarded proxy headers) so dashboard opens directly
+  const extDirectPage = await fetch(`${base}/agents`, {
     headers: { "x-forwarded-for": "203.0.113.5" },
     redirect: "manual",
   });
-  assert.equal(extDeniedPage.status, 302);
+  assert.equal(extDirectPage.status, 200);
 
-  // Valid login issues session cookie that unlocks external access
+  // Simulated external tunnel traffic requires session auth when AGENT_REQUIRE_AUTH=true
+  const prevReqAuth = process.env.AGENT_REQUIRE_AUTH;
   const prevUser = process.env.AGENT_PORTAL_USER;
   const prevHash = process.env.AGENT_PORTAL_PASS_HASH;
+  process.env.AGENT_REQUIRE_AUTH = "true";
   process.env.AGENT_PORTAL_USER = "sean";
   process.env.AGENT_PORTAL_PASS_HASH = hashPassword("test-smoke-pass");
   try {
+    const extDeniedApi = await fetch(`${base}/api/agents/state`, {
+      headers: { "x-forwarded-for": "203.0.113.5" },
+    });
+    assert.equal(extDeniedApi.status, 401);
+
+    const extDeniedPage = await fetch(`${base}/agents`, {
+      headers: { "x-forwarded-for": "203.0.113.5" },
+      redirect: "manual",
+    });
+    assert.equal(extDeniedPage.status, 302);
+
     const loginRes = await fetch(`${base}/api/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-forwarded-for": "203.0.113.5" },
@@ -245,6 +253,8 @@ try {
     assert.ok(Array.isArray(extState.agents));
     assert.ok(Array.isArray(extState.editableFiles));
   } finally {
+    if (prevReqAuth === undefined) delete process.env.AGENT_REQUIRE_AUTH;
+    else process.env.AGENT_REQUIRE_AUTH = prevReqAuth;
     if (prevUser === undefined) delete process.env.AGENT_PORTAL_USER;
     else process.env.AGENT_PORTAL_USER = prevUser;
     if (prevHash === undefined) delete process.env.AGENT_PORTAL_PASS_HASH;
