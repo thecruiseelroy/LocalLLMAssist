@@ -17,6 +17,7 @@ import {
   postRoomMessage,
   postCoderRoomMessage,
   createCoderTask,
+  loadAgentRoom,
   isUserVoicePriorityActive,
 } from "./agentWarRoomService.js";
 
@@ -658,13 +659,15 @@ export function startMoonshotLabLoop() {
   if (process.env.NODE_ENV === "test" || moonshotTimer) return;
   const tick = async () => {
     try {
-      if (!moonshotCyclePromise) {
+      const openTasks = (loadAgentRoom().tasks || []).filter((t) => t.status !== "done").length;
+      // Don't flood the Coder Queue when 4+ tasks are already waiting to be built!
+      if (!moonshotCyclePromise && openTasks < 4) {
         await runMoonshotCycle("parallel-auto");
       }
     } catch {}
-    moonshotTimer = setTimeout(tick, 90000); // New Moonshot brainstorm every 90s in parallel!
+    moonshotTimer = setTimeout(tick, 240000); // Pace Moonshots every 4 min so Coders can ship queued work!
     moonshotTimer.unref?.();
   };
-  moonshotTimer = setTimeout(tick, 18000);
+  moonshotTimer = setTimeout(tick, 25000);
   moonshotTimer.unref?.();
 }

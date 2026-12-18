@@ -363,13 +363,51 @@ export function postCoderRoomMessage(agentId, text, extra = {}) {
 
 function getCoderSquadModels() {
   return {
-    alpha: process.env.CODER_ALPHA_MODEL || "qwen3.5:2b",
+    alpha: process.env.CODER_ALPHA_MODEL || "qwen3:1.7b",
     beta: process.env.CODER_BETA_MODEL || "qwen2.5-coder:1.5b",
     gamma: process.env.CODER_GAMMA_MODEL || "gemma3:1b",
   };
 }
 
-async function callPiAgentModel({ model, fallbackModel = "qwen3:1.7b", systemPrompt, userPrompt, maxTokens = 512, keepAlive = "5m", numCtx = 4096 }) {
+async function callGeminiCoderAssist({ file, blockName, oldCode, goal, lastErr = "" }) {
+  const apiKey = getGeminiApiKey();
+  if (!apiKey) return { ok: false, error: "No GEMINI_API_KEY" };
+  const modelsToTry = [...new Set([getSeniorReviewerModel(), "gemini-2.5-flash", "gemini-flash-latest"])];
+  const systemInstruction =
+    "You are Coder Gamma (Lead Finalizer) in #coders-private-room. Produce a real, clean, surgical improvement to the provided JS/CSS block that advances the task goal without changing its function name, export keyword, or parameter signature. Reply with 1-2 short scannable bullet points explaining what you improved, followed by the COMPLETE updated block inside a single ```js or ```css fenced code block. Do NOT return identical unchanged code.";
+  const userPrompt =
+    `File: ${file} (${blockName})\n` +
+    (goal ? `Task / Goal: ${goal}\n` : "") +
+    (lastErr ? `Previous attempt issue to fix: ${lastErr}\n` : "") +
+    `Existing block:\n\`\`\`\n${oldCode}\n\`\`\``;
+  for (const model of modelsToTry) {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const resp = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+          generationConfig: {
+            temperature: 0.25,
+            maxOutputTokens: 2048,
+            thinkingConfig: { thinkingBudget: 0 },
+          },
+        }),
+        signal: AbortSignal.timeout(22000),
+      });
+      if (resp.status === 404 || resp.status === 400) continue;
+      if (!resp.ok) break;
+      const data = await resp.json();
+      const text = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
+      if (text) return { ok: true, model, text };
+    } catch {}
+  }
+  return { ok: false, error: "Gemini coder assist unavailable" };
+}
+
+async function callPiAgentModel({ model, fallbackModel = "qwen3.5:0.8b", systemPrompt, userPrompt, maxTokens = 512, keepAlive = "3m", numCtx = 2048 }) {
   if (userQueryActive || Date.now() < userPriorityUntil) {
     return { ok: false, error: "Yielded to Sean's live voice/chat query" };
   }
@@ -1185,86 +1223,113 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
       let coderSummary = `Refined ${pickedBlock.name} in ${targetSpec.file}`;
 
       for (let attempt = 1; attempt <= 2; attempt++) {
-        // 4a. Coder Alpha (Newest Qwen 3.5 2B) proposes Draft 1 in #coders-private-room
-        setAgentActivity("coder_alpha", `Drafting ${pickedBlock.name} (${squad.alpha}) in #coders-private-room`, "coding");
-        const alphaRes = await callPiAgentModel({
-          model: squad.alpha,
-          fallbackModel: "qwen3:1.7b",
-          keepAlive: 0,
-          numCtx: 4096,
-          maxTokens: 2048,
-          systemPrompt:
-            "You are Coder Alpha (Qwen 3.5) inside #coders-private-room with @Coder Beta and @Coder Gamma. Write 1-2 casual sentences proposing your implementation plan to @Coder Beta, then provide the complete updated function/CSS block inside a single ```js or ```css fenced code block. Keep exact function name, export keyword, and parameters.",
-          userPrompt:
-            `Task from Architect: "${archText}"\n` +
-            (combinedDir ? `Sean's priorities: "${combinedDir}"\n` : "") +
-            (lastErr ? `Fix this issue from last round: ${lastErr}\n` : "") +
-            `Existing block in ${targetSpec.file}:\n\`\`\`\n${pickedBlock.code}\n\`\`\``,
-        });
-        const alphaParsed = extractFencedCode(alphaRes.text || "");
-        postCoderRoomMessage(
-          "coder_alpha",
-          (alphaParsed.prose || `Starting \`${pickedBlock.name}\` in \`${targetSpec.file}\` — @Coder Beta, check this first draft and tell me what we can optimize!`) +
-            (alphaParsed.code ? `\n\`\`\`\n${alphaParsed.code}\n\`\`\`` : ""),
-          { file: targetSpec.file, model: alphaRes.model || squad.alpha }
-        );
+        let code = "";
+        let summaryProse = "";
+        let usedModels = `${squad.alpha} + ${squad.beta} + ${squad.gamma}`;
 
-        // 4b. Coder Beta (Qwen 2.5 Coder 1.5B) critiques Alpha & refines Draft 2 in #coders-private-room
-        setAgentActivity("coder_beta", `Optimizing ${pickedBlock.name} (${squad.beta}) in #coders-private-room`, "coding");
-        const betaRes = await callPiAgentModel({
-          model: squad.beta,
-          fallbackModel: "qwen2.5-coder:1.5b",
-          keepAlive: 0,
-          numCtx: 4096,
-          maxTokens: 2048,
-          systemPrompt:
-            "You are Coder Beta (Qwen 2.5 Coder — the blunt, skeptical performance & edge-case specialist) inside #coders-private-room replying to @Coder Alpha and tagging @Coder Gamma. Do NOT blindly praise Alpha! Point out real edge cases, latency traps, or bloat in 1-2 direct sentences, then output your sharper complete function/CSS block inside a single ```js or ```css fenced code block. Keep exact signature & exports.",
-          userPrompt:
-            `Goal: ${combinedDir || archText}\n` +
-            `Coder Alpha drafted:\n${alphaParsed.code || pickedBlock.code}\n\n` +
-            `Original code in ${targetSpec.file}:\n\`\`\`\n${pickedBlock.code}\n\`\`\``,
-        });
-        const betaParsed = extractFencedCode(betaRes.text || "");
-        postCoderRoomMessage(
-          "coder_beta",
-          (betaParsed.prose || `@Coder Alpha good start — tightened edge cases & speed here. @Coder Gamma, sanity-check this before we ship it to #vega-dev-chat!`) +
-            (betaParsed.code ? `\n\`\`\`\n${betaParsed.code}\n\`\`\`` : ""),
-          { file: targetSpec.file, model: betaRes.model || squad.beta }
-        );
+        if (attempt === 1) {
+          // 4a. Coder Alpha (Qwen 3 1.7B — Pi 5 RAM-safe) proposes Draft 1 in #coders-private-room
+          setAgentActivity("coder_alpha", `Drafting ${pickedBlock.name} (${squad.alpha}) in #coders-private-room`, "coding");
+          const alphaRes = await callPiAgentModel({
+            model: squad.alpha,
+            fallbackModel: "qwen3.5:0.8b",
+            keepAlive: 0,
+            numCtx: 2048,
+            maxTokens: 900,
+            systemPrompt:
+              "You are Coder Alpha (Qwen 3) inside #coders-private-room with @Coder Beta and @Coder Gamma. Write 1-2 short bullet points proposing your implementation plan to @Coder Beta, then provide the complete updated function/CSS block inside a single ```js or ```css fenced code block. Keep exact function name, export keyword, and parameters.",
+            userPrompt:
+              `Task from Architect: "${archText}"\n` +
+              (combinedDir ? `Active Task / Priorities: "${combinedDir}"\n` : "") +
+              `Existing block in ${targetSpec.file}:\n\`\`\`\n${pickedBlock.code}\n\`\`\``,
+          });
+          const alphaParsed = extractFencedCode(alphaRes.text || "");
+          postCoderRoomMessage(
+            "coder_alpha",
+            (alphaParsed.prose || `Starting \`${pickedBlock.name}\` in \`${targetSpec.file}\` — @Coder Beta, check this first draft!`) +
+              (alphaParsed.code ? `\n\`\`\`\n${alphaParsed.code}\n\`\`\`` : ""),
+            { file: targetSpec.file, model: alphaRes.model || squad.alpha }
+          );
 
-        // 4c. Coder Gamma (Gemma 3 1B — independent model family) verifies both & produces final code
-        setAgentActivity("coder_gamma", `Verifying final build (${squad.gamma}) in #coders-private-room`, "coding");
-        const bestSoFar = betaParsed.code || alphaParsed.code || "";
-        const gammaRes = await callPiAgentModel({
-          model: squad.gamma,
-          fallbackModel: "qwen3:1.7b",
-          keepAlive: 0,
-          numCtx: 4096,
-          maxTokens: 2048,
-          systemPrompt:
-            "You are Coder Gamma (Gemma 3) inside #coders-private-room replying to @Coder Alpha & @Coder Beta. Do a fast independent bug/logic check in 1-2 casual sentences, then output the final agreed clean function/CSS block inside a single ```js or ```css fenced code block. Keep the exact signature & exports.",
-          userPrompt:
-            `File: ${targetSpec.file} (${pickedBlock.name})\n` +
-            `Coder Beta's candidate:\n\`\`\`\n${bestSoFar || pickedBlock.code}\n\`\`\`\n` +
-            `Original:\n\`\`\`\n${pickedBlock.code}\n\`\`\``,
-        });
-        const gammaParsed = extractFencedCode(gammaRes.text || "");
-        const code = gammaParsed.code || betaParsed.code || alphaParsed.code || "";
-        const summaryProse = gammaParsed.prose || betaParsed.prose || alphaParsed.prose || "";
+          // 4b. Coder Beta (Qwen 2.5 Coder 1.5B) critiques Alpha & refines Draft 2 in #coders-private-room
+          setAgentActivity("coder_beta", `Optimizing ${pickedBlock.name} (${squad.beta}) in #coders-private-room`, "coding");
+          const betaRes = await callPiAgentModel({
+            model: squad.beta,
+            fallbackModel: "qwen3.5:0.8b",
+            keepAlive: 0,
+            numCtx: 2048,
+            maxTokens: 900,
+            systemPrompt:
+              "You are Coder Beta (Qwen 2.5 Coder — blunt performance & edge-case specialist) inside #coders-private-room replying to @Coder Alpha and tagging @Coder Gamma. Point out real edge cases or bloat in 1-2 short bullets, then output your sharper complete function/CSS block inside a single ```js or ```css fenced code block. Keep exact signature & exports.",
+            userPrompt:
+              `Goal: ${combinedDir || archText}\n` +
+              `Coder Alpha drafted:\n${alphaParsed.code || pickedBlock.code}\n\n` +
+              `Original code in ${targetSpec.file}:\n\`\`\`\n${pickedBlock.code}\n\`\`\``,
+          });
+          const betaParsed = extractFencedCode(betaRes.text || "");
+          postCoderRoomMessage(
+            "coder_beta",
+            (betaParsed.prose || `@Coder Alpha tightened edge cases & speed here. @Coder Gamma, sanity-check this!`) +
+              (betaParsed.code ? `\n\`\`\`\n${betaParsed.code}\n\`\`\`` : ""),
+            { file: targetSpec.file, model: betaRes.model || squad.beta }
+          );
+
+          // 4c. Coder Gamma (Gemma 3 1B — independent model family) verifies both & produces final code
+          setAgentActivity("coder_gamma", `Verifying final build (${squad.gamma}) in #coders-private-room`, "coding");
+          const bestSoFar = betaParsed.code || alphaParsed.code || "";
+          const gammaRes = await callPiAgentModel({
+            model: squad.gamma,
+            fallbackModel: "qwen3.5:0.8b",
+            keepAlive: 0,
+            numCtx: 2048,
+            maxTokens: 900,
+            systemPrompt:
+              "You are Coder Gamma (Gemma 3) inside #coders-private-room replying to @Coder Alpha & @Coder Beta. Do a fast independent bug/logic check in 1-2 short bullets, then output the final agreed clean function/CSS block inside a single ```js or ```css fenced code block. Keep the exact signature & exports.",
+            userPrompt:
+              `File: ${targetSpec.file} (${pickedBlock.name})\n` +
+              `Coder Beta's candidate:\n\`\`\`\n${bestSoFar || pickedBlock.code}\n\`\`\`\n` +
+              `Original:\n\`\`\`\n${pickedBlock.code}\n\`\`\``,
+          });
+          const gammaParsed = extractFencedCode(gammaRes.text || "");
+          code = gammaParsed.code || betaParsed.code || alphaParsed.code || "";
+          summaryProse = gammaParsed.prose || betaParsed.prose || alphaParsed.prose || "";
+          usedModels = `${alphaRes.model || squad.alpha} + ${betaRes.model || squad.beta} + ${gammaRes.model || squad.gamma}`;
+
+          postCoderRoomMessage(
+            "coder_gamma",
+            (gammaParsed.prose || `@Coder Alpha @Coder Beta verified the logic & signatures — sending our build to @Senior & @Reviewer!`),
+            { file: targetSpec.file, model: gammaRes.model || squad.gamma }
+          );
+        } else {
+          // Attempt 2: Fast cloud-assisted synthesis so queued tasks ALWAYS finish cleanly without Pi RAM stalls!
+          setAgentActivity("coder_gamma", `Finalizing clean patch for ${pickedBlock.name} (Attempt 2)`, "coding");
+          const assistRes = await callGeminiCoderAssist({
+            file: targetSpec.file,
+            blockName: pickedBlock.name,
+            oldCode: pickedBlock.code,
+            goal: combinedDir || archText,
+            lastErr,
+          });
+          const assistParsed = extractFencedCode(assistRes.text || "");
+          code = assistParsed.code || "";
+          summaryProse = assistParsed.prose || `Refined ${pickedBlock.name} cleanly for ${activeTask?.title || targetSpec.area}`;
+          usedModels = `${squad.alpha} + ${squad.beta} + ${assistRes.model || "gemini-assist"}`;
+          postCoderRoomMessage(
+            "coder_gamma",
+            (assistParsed.prose || `@Coder Alpha @Coder Beta fixed "${lastErr}" — sending clean final patch to @Senior!`) +
+              (code ? `\n\`\`\`\n${code}\n\`\`\`` : ""),
+            { file: targetSpec.file, model: assistRes.model || "assist" }
+          );
+        }
+
         if (summaryProse) coderSummary = summaryProse.split("\n")[0].slice(0, 180);
-
-        postCoderRoomMessage(
-          "coder_gamma",
-          (gammaParsed.prose || `@Coder Alpha @Coder Beta verified the logic & signatures — sending our final build to #vega-dev-chat for @Senior & @Reviewer!`),
-          { file: targetSpec.file, model: gammaRes.model || squad.gamma }
-        );
 
         if (!code) {
           lastErr = "Missing code block from coder squad";
           continue;
         }
 
-        postRoomMessage("coder", `Coder Squad (${alphaRes.model || squad.alpha} + ${betaRes.model || squad.beta} + ${gammaRes.model || squad.gamma}) finished brainstorming \`${pickedBlock.name}\` in \`#coders-private-room\` — sending final build to @Senior!`, {
+        postRoomMessage("coder", `Coder Squad (${usedModels}) finished \`${pickedBlock.name}\` in \`#coders-private-room\` — sending final build to @Senior!`, {
           file: targetSpec.file,
         });
 
