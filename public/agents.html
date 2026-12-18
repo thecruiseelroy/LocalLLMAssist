@@ -144,6 +144,7 @@
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <button id="btnHeaderCoders" class="primary" title="Open the private chat room for Coder Alpha, Coder Beta & Coder Gamma">🔒 CODER SQUAD ROOM <span id="hdrCoderCount">(0)</span></button>
       <button id="btnHeaderMoonshot" style="border-color:#c084fc;color:#f5d0fe" title="Open the parallel Moonshot Lab (Nova, Orion & Lyra)">🚀 MOONSHOT LAB <span id="hdrMoonshotCount">(0)</span></button>
+      <button id="btnHeaderTasks" style="border-color:#34d399;color:#a7f3d0" title="View Coder Tasks & Linked Moonshot Proposals">📋 TASKS &amp; PROPOSALS <span id="hdrTaskCount">(0)</span></button>
       <button id="btnShipperPush" title="Have Shipper flatten agent commits and push to GitHub">🚀 FLATTEN &amp; PUSH</button>
       <a class="btn" href="/">📺 TOUCH HUD</a>
     </div>
@@ -173,7 +174,12 @@
     </section>
 
     <section class="col">
-      <div class="col-head"><span>LIVE CODE CHANGES &amp; DIFFS</span><span id="changeCount">0 deployed</span></div>
+      <div class="col-head" style="gap:6px;flex-wrap:wrap">
+        <div style="display:flex;gap:6px;align-items:center">
+          <button id="tabRightTasks" class="primary" style="padding:4px 9px;font-size:11px">📋 TASKS &amp; PROPOSALS <span id="taskTabCount">(0)</span></button>
+          <button id="tabRightDiffs" style="padding:4px 9px;font-size:11px">DIFFS <span id="changeCount">(0)</span></button>
+        </div>
+      </div>
       <div id="changesScroll" class="scroll"></div>
     </section>
   </main>

@@ -43,6 +43,7 @@ import {
   setWarRoomPaused,
   revertCommittedChange,
   shipperFlattenAndPush,
+  updateCoderTaskAction,
 } from "./services/agentWarRoomService.js";
 import {
   getMoonshotSnapshot,
@@ -273,6 +274,10 @@ export function createServer() {
       if (req.method === "POST" && pathname === "/api/agents/revert") {
         const body = await readJsonBody(req);
         return sendJson(res, 200, await revertCommittedChange(body.changeId));
+      }
+      if (req.method === "POST" && pathname === "/api/agents/tasks/action") {
+        const body = await readJsonBody(req);
+        return sendJson(res, 200, updateCoderTaskAction(body.taskId, body.action));
       }
       if (req.method === "POST" && pathname === "/api/agents/ship") {
         const body = await readJsonBody(req);

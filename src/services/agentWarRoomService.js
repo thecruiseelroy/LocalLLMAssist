@@ -134,6 +134,47 @@ export function enqueueWarRoomDirective(text) {
   saveAgentRoom(room);
 }
 
+export function createCoderTask({ title, source = "war-room", file = "", docUrl = "", proposalId = "", notes = "" }) {
+  const room = loadAgentRoom();
+  if (!Array.isArray(room.tasks)) room.tasks = [];
+  const task = {
+    id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    title: String(title || "Code Upgrade").slice(0, 90),
+    source,
+    file: file || resolveDirectiveTarget(`${title} ${notes}`)?.file || "src/services/geminiService.js",
+    docUrl: docUrl || "",
+    proposalId: proposalId || "",
+    notes: String(notes || "").slice(0, 260),
+    status: "queued",
+    createdAt: new Date().toISOString(),
+    completedAt: "",
+    commitHash: "",
+  };
+  room.tasks.unshift(task);
+  if (room.tasks.length > 40) room.tasks = room.tasks.slice(0, 40);
+  saveAgentRoom(room);
+  broadcastEvent("status", getWarRoomSnapshot());
+  return task;
+}
+
+export function updateCoderTaskAction(taskId, action) {
+  const room = loadAgentRoom();
+  if (!Array.isArray(room.tasks)) return { ok: false, error: "No tasks" };
+  const idx = room.tasks.findIndex((t) => t.id === taskId);
+  if (idx === -1) return { ok: false, error: "Task not found" };
+  if (action === "delete") {
+    room.tasks.splice(idx, 1);
+  } else if (action === "prioritize") {
+    const [item] = room.tasks.splice(idx, 1);
+    item.status = "queued";
+    room.tasks.unshift(item);
+    room.pinnedFocus = { text: `${item.title} — ${item.notes}`, file: item.file, ts: Date.now() };
+  }
+  saveAgentRoom(room);
+  broadcastEvent("status", getWarRoomSnapshot());
+  return { ok: true, tasks: room.tasks };
+}
+
 export function broadcastRoomEvent(event, payload) {
   broadcastEvent(event, payload);
 }
@@ -174,6 +215,7 @@ export function loadAgentRoom() {
     },
     lastError: "",
     directives: [],
+    tasks: [],
     messages: [],
     coderMessages: [],
     changes: [],
@@ -1031,10 +1073,25 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
           saveAgentRoom(room);
         }
       }
-      const combinedDir = rawPending || pinned?.text || "";
+      // Pick target file: check active queued Task Board item or Sean's directive first
+      const roomTasks = Array.isArray(room.tasks) ? room.tasks : [];
+      const activeTask =
+        roomTasks.find((t) => t.status === "in_progress") ||
+        roomTasks.find((t) => t.status === "queued") ||
+        null;
+      if (activeTask && activeTask.status === "queued") {
+        activeTask.status = "in_progress";
+        saveAgentRoom(room);
+      }
 
-      // Pick target file: respect negation & pinned focus FIRST
-      let targetSpec = resolveDirectiveTarget(combinedDir, nextCycle);
+      const taskContext = activeTask ? `${activeTask.title}${activeTask.notes ? ` (${activeTask.notes})` : ""}` : "";
+      const combinedDir = rawPending || taskContext || pinned?.text || "";
+
+      // Pick target file: respect negation & active task / pinned focus FIRST
+      let targetSpec = resolveDirectiveTarget(rawPending || combinedDir, nextCycle);
+      if (!targetSpec && activeTask?.file) {
+        targetSpec = EDITABLE_TARGETS.find((t) => t.file === activeTask.file) || null;
+      }
       if (!targetSpec && pinned?.file) {
         targetSpec = EDITABLE_TARGETS.find((t) => t.file === pinned.file) || null;
       }
@@ -1331,6 +1388,14 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
       finalRoom.totalApplied = (finalRoom.totalApplied || 0) + 1;
       finalRoom.lastError = "";
       finalRoom.changes.push(changeEntry);
+      if (activeTask && Array.isArray(finalRoom.tasks)) {
+        const t = finalRoom.tasks.find((x) => x.id === activeTask.id);
+        if (t) {
+          t.status = "done";
+          t.completedAt = new Date().toISOString();
+          t.commitHash = changeEntry.commitHash;
+        }
+      }
       saveAgentRoom(finalRoom);
 
       const flatNote = shipRes.flattenedCount > 1 ? ` Flattened **${shipRes.flattenedCount} agent commits** into a clean release.` : "";

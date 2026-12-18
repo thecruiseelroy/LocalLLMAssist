@@ -9,7 +9,7 @@ import {
   broadcastRoomEvent,
   postRoomMessage,
   postCoderRoomMessage,
-  enqueueWarRoomDirective,
+  createCoderTask,
   isUserVoicePriorityActive,
 } from "./agentWarRoomService.js";
 
@@ -351,7 +351,13 @@ export async function runMoonshotCycle(trigger = "auto") {
       saveMoonshotState(finalSt);
 
       if (approved) {
-        enqueueWarRoomDirective(`Build approved Moonshot #${num}: ${title} — ${orionText.slice(0, 140)}`);
+        createCoderTask({
+          title: `Moonshot #${num}: ${title}`,
+          source: "moonshot",
+          docUrl: proposal.docUrl,
+          proposalId: proposal.id,
+          notes: orionText.slice(0, 180),
+        });
         triggerDancePartyCelebration(proposal);
       }
 

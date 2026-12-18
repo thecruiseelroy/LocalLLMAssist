@@ -29,6 +29,21 @@ const coderMsgBadge = document.getElementById("coderMsgBadge");
 const moonshotMsgBadge = document.getElementById("moonshotMsgBadge");
 const btnHeaderCoders = document.getElementById("btnHeaderCoders");
 const btnHeaderMoonshot = document.getElementById("btnHeaderMoonshot");
+const btnHeaderTasks = document.getElementById("btnHeaderTasks");
+const tabRightTasks = document.getElementById("tabRightTasks");
+const tabRightDiffs = document.getElementById("tabRightDiffs");
+const taskTabCount = document.getElementById("taskTabCount");
+let activeRightTab = "tasks"; // "tasks" | "diffs"
+
+function setRightTab(tab) {
+  activeRightTab = tab === "diffs" ? "diffs" : "tasks";
+  tabRightTasks?.classList.toggle("primary", activeRightTab === "tasks");
+  tabRightDiffs?.classList.toggle("primary", activeRightTab === "diffs");
+  renderChanges();
+}
+tabRightTasks?.addEventListener("click", () => setRightTab("tasks"));
+tabRightDiffs?.addEventListener("click", () => setRightTab("diffs"));
+btnHeaderTasks?.addEventListener("click", () => setRightTab("tasks"));
 const dancePartyOverlay = document.getElementById("dancePartyOverlay");
 const partyTitleEl = document.getElementById("partyTitle");
 const partyDocLink = document.getElementById("partyDocLink");
@@ -221,7 +236,72 @@ function renderChanges() {
   if (!snapshot) return;
   const changes = [...(snapshot.changes || [])].reverse();
   const applied = changes.filter((c) => c.status === "applied").length;
-  els.changeCount.textContent = `${applied} deployed`;
+  const tasks = snapshot.tasks || [];
+  const proposals = [...(snapshot.moonshot?.proposals || [])].reverse();
+  const openTasks = tasks.filter((t) => t.status !== "done").length;
+
+  els.changeCount.textContent = `(${applied})`;
+  if (taskTabCount) taskTabCount.textContent = `(${openTasks + proposals.length})`;
+  const hdrTaskEl = document.getElementById("hdrTaskCount");
+  if (hdrTaskEl) hdrTaskEl.textContent = `(${openTasks})`;
+
+  if (activeRightTab === "tasks") {
+    const tasksHtml = tasks.length
+      ? tasks
+          .map((t) => {
+            const stColor = t.status === "done" ? "#34d399" : t.status === "in_progress" ? "#38bdf8" : "#fbbf24";
+            const stLabel = t.status === "done" ? "DONE" : t.status === "in_progress" ? "WORKING NOW" : "QUEUED";
+            const srcBadge = t.source === "moonshot" ? "🚀 MOONSHOT" : t.source === "sean" ? "💬 SEAN" : "🛠 AUTO";
+            return `<div class="change-card">
+              <div class="change-head">
+                <div>
+                  <div class="change-title">${esc(t.title)}</div>
+                  <div class="change-meta">
+                    <span style="color:${stColor};font-weight:700">${stLabel}</span>
+                    &bull; ${srcBadge}
+                    &bull; <code>${esc(t.file)}</code>
+                    ${t.commitHash ? `&bull; <code>${esc(t.commitHash)}</code>` : ""}
+                  </div>
+                </div>
+                <div style="display:flex;gap:5px;flex-wrap:wrap">
+                  ${t.docUrl ? `<a class="btn" href="${esc(t.docUrl)}" target="_blank" style="padding:4px 8px;font-size:11px;border-color:#c084fc;color:#f5d0fe">📄 DOC</a>` : ""}
+                  ${t.status !== "done" ? `<button onclick="taskAction('${esc(t.id)}','prioritize')" style="padding:4px 8px;font-size:11px">▶ NEXT</button>` : ""}
+                  <button class="danger" onclick="taskAction('${esc(t.id)}','delete')" style="padding:4px 8px;font-size:11px">✕</button>
+                </div>
+              </div>
+              ${t.notes ? `<div style="font-size:12px;color:#b8d7f0;margin-top:4px">${esc(t.notes)}</div>` : ""}
+            </div>`;
+          })
+          .join("")
+      : `<div class="change-card"><div class="change-meta">No active coder tasks queued yet — approved Moonshot proposals automatically appear here with their linked docs.</div></div>`;
+
+    const propsHtml = proposals.length
+      ? proposals
+          .map((p) => {
+            const c = p.status === "approved" ? "#34d399" : "#fbbf24";
+            return `<div class="change-card" style="border-color:#3b2663">
+              <div class="change-head">
+                <div>
+                  <div class="change-title">🚀 #${p.number}: ${esc(p.title)}</div>
+                  <div class="change-meta">
+                    <span style="color:${c};font-weight:700">${esc(String(p.status || "pending").toUpperCase())}</span>
+                    &bull; Consensus: Nova ✓ Orion ✓ Lyra ✓
+                  </div>
+                </div>
+                ${p.docUrl ? `<a class="btn" href="${esc(p.docUrl)}" target="_blank" style="padding:4px 8px;font-size:11px;border-color:#c084fc;color:#f5d0fe">📄 PROPOSAL</a>` : ""}
+              </div>
+            </div>`;
+          })
+          .join("")
+      : `<div class="change-card"><div class="change-meta">Nova, Orion &amp; Lyra are drafting Moonshot proposals in #MOONSHOT-LAB...</div></div>`;
+
+    els.changesScroll.innerHTML =
+      `<div style="font-size:11px;font-weight:700;letter-spacing:0.08em;color:#7dd3fc;margin-bottom:8px">CODER SQUAD TASK QUEUE</div>` +
+      tasksHtml +
+      `<div style="font-size:11px;font-weight:700;letter-spacing:0.08em;color:#e879f9;margin:14px 0 8px">MOONSHOT PROPOSALS MENU</div>` +
+      propsHtml;
+    return;
+  }
 
   if (!changes.length) {
     els.changesScroll.innerHTML = `<div class="change-card">
@@ -256,6 +336,15 @@ function renderChanges() {
     })
     .join("");
 }
+
+window.taskAction = async (taskId, action) => {
+  try {
+    await api("/api/agents/tasks/action", "POST", { taskId, action });
+    await loadState();
+  } catch (err) {
+    alert(err.message);
+  }
+};
 
 window.revertChange = async (changeId) => {
   if (!confirm("Revert this commit via git revert + smoke tests?")) return;
