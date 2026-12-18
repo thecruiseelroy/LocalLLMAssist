@@ -18,16 +18,18 @@
   user-select: none;
 }
 
-html, body {
-  margin: 0;
-  padding: 0;
-  width: 100vw;
-  height: 100vh;
-  overflow: hidden;
-  background: var(--bg);
-  color: var(--text);
-  font-family: "Inter", "Segoe UI", system-ui, sans-serif;
-  font-size: 13px;
+// Improved function to handle CSS updates for responsive design
+function updateCSS() {
+  const htmlBody = document.documentElement;
+  htmlBody.style.margin = '0';
+  htmlBody.style.padding = '0';
+  htmlBody.style.width = '100vw';
+  htmlBody.style.height = '100vh';
+  htmlBody.style.overflow = 'hidden';
+  htmlBody.style.backgroundColor = '--bg';
+  htmlBody.style.color = '--text';
+  htmlBody.style.fontFamily = "Inter", "Segoe UI", system-ui, sans-serif;
+  htmlBody.style.fontSize = '13px';
 }
 
 .kiosk-shell {
