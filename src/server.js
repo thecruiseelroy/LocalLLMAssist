@@ -42,6 +42,7 @@ import {
   handleSeanChatMessage,
   setWarRoomPaused,
   revertCommittedChange,
+  shipperFlattenAndPush,
 } from "./services/agentWarRoomService.js";
 
 const execFileAsync = promisify(execFile);
@@ -245,6 +246,17 @@ export function createServer() {
       if (req.method === "POST" && pathname === "/api/agents/revert") {
         const body = await readJsonBody(req);
         return sendJson(res, 200, await revertCommittedChange(body.changeId));
+      }
+      if (req.method === "POST" && pathname === "/api/agents/ship") {
+        const body = await readJsonBody(req);
+        const mode = ["push", "agent-batch", "full"].includes(body.mode) ? body.mode : "agent-batch";
+        const result = await shipperFlattenAndPush({
+          mode,
+          commitMessage: body.message || "",
+          reason: body.reason || "manual-ui",
+          announce: true,
+        });
+        return sendJson(res, 200, result);
       }
 
       // Full dashboard state snapshot

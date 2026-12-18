@@ -432,6 +432,15 @@ export async function dispatchJarvisAction(actObj) {
 }
 
 export async function runJarvisCommand(query, opts = {}) {
+  globalThis.__vegaYieldWarRoom?.(true);
+  try {
+    return await runJarvisCommandInner(query, opts);
+  } finally {
+    globalThis.__vegaYieldWarRoom?.(false);
+  }
+}
+
+async function runJarvisCommandInner(query, opts = {}) {
   const s = store.get();
   const ollamaUrl = s.settings.ollamaUrl || DEFAULT_OLLAMA_URL;
   const ollamaModel = s.settings.ollamaModel || DEFAULT_OLLAMA_MODEL;

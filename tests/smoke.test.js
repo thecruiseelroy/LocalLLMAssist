@@ -7,7 +7,7 @@ import { getScheduleMode, checkUiDomConsistency, buildPlanMarkdown, isWorkOrSeoC
 import { getEdmontonDateParts } from "../src/services/newsletterService.js";
 import { runGameAgentNightlyStep } from "../src/services/gameAgentService.js";
 import { hashPassword } from "../src/services/authService.js";
-import { isEditableFileAllowed, applyExactPatchToFile, extractEditableBlocks, extractFencedCode } from "../src/services/agentWarRoomService.js";
+import { AGENT_PROFILES, isEditableFileAllowed, applyExactPatchToFile, extractEditableBlocks, extractFencedCode, parseShipperDirective, parseSeniorReviewResponse } from "../src/services/agentWarRoomService.js";
 
 const server = createServer();
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -274,6 +274,20 @@ try {
   const fenced = extractFencedCode("Sure @Architect!\n```js\nfunction demo() { return 1; }\n```");
   assert.equal(fenced.prose, "Sure @Architect!");
   assert.equal(fenced.code, "function demo() { return 1; }");
+
+  // 14. Dedicated Shipper agent profile, Senior Reviewer (Gemini API) & directive routing
+  assert.equal(AGENT_PROFILES.shipper?.id, "shipper");
+  assert.equal(AGENT_PROFILES.shipper?.badge, "SHIPPER");
+  assert.equal(AGENT_PROFILES.senior?.id, "senior");
+  assert.equal(AGENT_PROFILES.senior?.badge, "SENIOR");
+  assert.equal(AGENT_PROFILES.reviewer?.role, "QA & Verification");
+  assert.deepEqual(parseSeniorReviewResponse('{"approved":true,"feedback":"Looks clean."}'), { approved: true, feedback: "Looks clean." });
+  assert.deepEqual(parseSeniorReviewResponse('```json\n{"approved":false,"feedback":"Missing return."}\n```'), { approved: false, feedback: "Missing return." });
+  assert.equal(parseSeniorReviewResponse("not json").approved, false);
+  assert.deepEqual(parseShipperDirective("@Shipper flatten and push to github"), { mode: "agent-batch" });
+  assert.deepEqual(parseShipperDirective("@Shipper flatten entire repo and push"), { mode: "full" });
+  assert.deepEqual(parseShipperDirective("push to github"), { mode: "push" });
+  assert.equal(parseShipperDirective("make the neon glow brighter"), null);
 
   console.log("ALL_SMOKE_TESTS_PASSED");
 } finally {

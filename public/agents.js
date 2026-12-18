@@ -10,6 +10,7 @@ const els = {
   btnSend: document.getElementById("btnSend"),
   changesScroll: document.getElementById("changesScroll"),
   changeCount: document.getElementById("changeCount"),
+  btnShipperPush: document.getElementById("btnShipperPush"),
 };
 
 let snapshot = null;
@@ -26,7 +27,7 @@ function renderMarkdownLite(raw) {
   let out = esc(raw || "");
   out = out.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
   out = out.replace(/`([^`\n]+)`/g, '<code style="background:#0c2236;padding:1px 5px;border-radius:4px;color:#7de3ff">$1</code>');
-  out = out.replace(/(^|\s)(@(?:Scout|Architect|Coder|Reviewer|Sean))/gi, '$1<strong style="color:#38bdf8">$2</strong>');
+  out = out.replace(/(^|\s)(@(?:Scout|Architect|Coder|Senior|Reviewer|Shipper|Sean))/gi, '$1<strong style="color:#38bdf8">$2</strong>');
   return out;
 }
 
@@ -121,7 +122,7 @@ function renderChanges() {
   if (!changes.length) {
     els.changesScroll.innerHTML = `<div class="change-card">
       <div class="change-title">Agents are brainstorming the next code change...</div>
-      <div class="change-meta">Verified git diffs &amp; commits appear here live as soon as Coder &amp; Reviewer ship them.</div>
+      <div class="change-meta">Verified git diffs &amp; commits appear here live as soon as Coder, Reviewer &amp; Shipper deploy them.</div>
     </div>`;
     return;
   }
@@ -138,6 +139,7 @@ function renderChanges() {
               <span style="color:${badgeColor};font-weight:700">${isReverted ? "REVERTED" : "SHIPPED &amp; TESTED"}</span>
               &bull; <code>${esc(c.file)}</code>
               ${c.commitHash ? `&bull; <code>${esc(c.commitHash)}</code>` : ""}
+              ${c.flattenedCount > 1 ? `&bull; Flattened ${c.flattenedCount}x` : ""}
               ${c.githubOk ? "&bull; GitHub ✓" : ""}
               ${c.seagateOk ? "&bull; Seagate ✓" : ""}
             </div>
@@ -248,6 +250,25 @@ els.chatForm.onsubmit = async (e) => {
     els.chatInput.focus();
   }
 };
+
+if (els.btnShipperPush) {
+  els.btnShipperPush.onclick = async () => {
+    els.btnShipperPush.disabled = true;
+    els.btnShipperPush.textContent = "⏳ SHIPPING...";
+    try {
+      const r = await api("/api/agents/ship", "POST", { mode: "agent-batch", reason: "war-room-button" });
+      if (r && !r.ok) {
+        alert(r.error || "Shipper failed to push");
+      }
+      await loadState();
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      els.btnShipperPush.disabled = false;
+      els.btnShipperPush.textContent = "🚀 FLATTEN & PUSH";
+    }
+  };
+}
 
 loadState();
 connectWs();
