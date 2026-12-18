@@ -14,6 +14,20 @@ const els = {
 };
 
 let snapshot = null;
+let activeRoomTab = "main"; // "main" | "coders"
+
+const tabMainBtn = document.getElementById("tabMainRoom");
+const tabCodersBtn = document.getElementById("tabCodersRoom");
+const coderMsgBadge = document.getElementById("coderMsgBadge");
+
+function setRoomTab(tab) {
+  activeRoomTab = tab === "coders" ? "coders" : "main";
+  tabMainBtn?.classList.toggle("primary", activeRoomTab === "main");
+  tabCodersBtn?.classList.toggle("primary", activeRoomTab === "coders");
+  renderMessages();
+}
+tabMainBtn?.addEventListener("click", () => setRoomTab("main"));
+tabCodersBtn?.addEventListener("click", () => setRoomTab("coders"));
 
 function esc(str) {
   return String(str || "")
@@ -24,11 +38,20 @@ function esc(str) {
 }
 
 function renderMarkdownLite(raw) {
-  let out = esc(raw || "");
-  out = out.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
-  out = out.replace(/`([^`\n]+)`/g, '<code style="background:#0c2236;padding:1px 5px;border-radius:4px;color:#7de3ff">$1</code>');
-  out = out.replace(/(^|\s)(@(?:Scout|Architect|Coder|Senior|Reviewer|Shipper|Sean))/gi, '$1<strong style="color:#38bdf8">$2</strong>');
-  return out;
+  const parts = String(raw || "").split(/(```[\s\S]*?```)/g);
+  return parts
+    .map((part) => {
+      if (part.startsWith("```") && part.endsWith("```")) {
+        const inner = part.replace(/^```[a-zA-Z0-9_-]*\r?\n?/, "").replace(/\r?\n?```$/, "");
+        return `<pre class="diff" style="margin-top:6px;color:#cde4f7">${esc(inner)}</pre>`;
+      }
+      let out = esc(part);
+      out = out.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+      out = out.replace(/`([^`\n]+)`/g, '<code style="background:#0c2236;padding:1px 5px;border-radius:4px;color:#7de3ff">$1</code>');
+      out = out.replace(/(^|\s)(@(?:Scout|Architect|Coder(?:\s+(?:Alpha|Beta|Gamma))?|Senior|Reviewer|Shipper|Sean))/gi, '$1<strong style="color:#38bdf8">$2</strong>');
+      return out;
+    })
+    .join("");
 }
 
 function formatDiffHtml(diffText) {
@@ -61,7 +84,7 @@ function renderAgents() {
   if (!snapshot) return;
   const activeId = snapshot.activeAgent;
   const workMap = snapshot.agentWork || {};
-  const team = (snapshot.agents || []).filter((a) => a.id !== "system" && a.id !== "sean");
+  const team = (snapshot.agents || []).filter((a) => a.id !== "system" && a.id !== "sean" && a.id !== "coder");
 
   els.agentsList.innerHTML = team
     .map((a) => {
@@ -91,16 +114,27 @@ function renderAgents() {
 
 function renderMessages() {
   if (!snapshot) return;
-  const msgs = (snapshot.messages || []).filter((m) => m.agentId !== "system");
+  const mainMsgs = (snapshot.messages || []).filter((m) => m.agentId !== "system");
+  const coderMsgs = snapshot.coderMessages || [];
+  if (coderMsgBadge) coderMsgBadge.textContent = `(${coderMsgs.length})`;
+
+  const msgs = activeRoomTab === "coders" ? coderMsgs : mainMsgs;
   els.msgCount.textContent = `${msgs.length} msgs`;
   const wasAtBottom = els.chatScroll.scrollHeight - els.chatScroll.scrollTop - els.chatScroll.clientHeight < 80;
+  if (!msgs.length && activeRoomTab === "coders") {
+    els.chatScroll.innerHTML = `<div class="msg">
+      <div class="msg-body">Coder Alpha (Qwen 3.5 2B), Coder Beta (Qwen Coder 1.5B), and Coder Gamma (Gemma 3 1B) will debate and draft code privately here as soon as Architect hands them the next task.</div>
+    </div>`;
+    return;
+  }
   els.chatScroll.innerHTML = msgs
     .map((m) => {
       const timeStr = m.ts ? new Date(m.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
       const diffBlock = m.diff ? `<pre class="diff" style="margin-top:8px">${formatDiffHtml(m.diff)}</pre>` : "";
+      const modelTag = m.model ? ` • ${m.model}` : "";
       return `<div class="msg ${esc(m.type)}">
         <div class="msg-head">
-          <span class="badge" style="color:${esc(m.color)}">${esc(m.agentName)}</span>
+          <span class="badge" style="color:${esc(m.color)}">${esc(m.agentName)}${esc(modelTag)}</span>
           <span class="msg-ts">${esc(m.file ? `${m.file} • ` : "")}${esc(timeStr)}</span>
         </div>
         <div class="msg-body">${renderMarkdownLite(m.text)}</div>
@@ -190,6 +224,12 @@ function connectWs() {
         const exists = (snapshot.messages || []).some((x) => x.id === msg.payload.id);
         if (!exists) {
           snapshot.messages = [...(snapshot.messages || []), msg.payload].slice(-140);
+          renderMessages();
+        }
+      } else if (msg.event === "coder_message" && snapshot) {
+        const list = snapshot.coderMessages || [];
+        if (!list.some((x) => x.id === msg.payload.id)) {
+          snapshot.coderMessages = [...list, msg.payload].slice(-140);
           renderMessages();
         }
       } else if (msg.event === "phase" && snapshot) {

@@ -132,7 +132,13 @@
     </aside>
 
     <section class="col">
-      <div class="col-head"><span>#VEGA-DEV-CHAT</span><span id="msgCount">0 msgs</span></div>
+      <div class="col-head" style="gap:8px;flex-wrap:wrap">
+        <div style="display:flex;gap:6px;align-items:center">
+          <button id="tabMainRoom" class="primary" style="padding:4px 10px;font-size:11px">#VEGA-DEV-CHAT</button>
+          <button id="tabCodersRoom" style="padding:4px 10px;font-size:11px">🔒 #CODERS-PRIVATE-ROOM <span id="coderMsgBadge" style="opacity:0.8">(0)</span></button>
+        </div>
+        <span id="msgCount">0 msgs</span>
+      </div>
       <div id="chatScroll" class="scroll"></div>
       <div id="typingBar" class="typing-bar">Connecting to live Pi agent room...</div>
       <form id="chatForm" class="chat-input-bar">
