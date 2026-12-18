@@ -6,6 +6,12 @@ import { store } from "../store.js";
 import { searchSearxng, checkVoiceHealth } from "./geminiService.js";
 import { createGoogleDoc } from "./googleService.js";
 import {
+  recordAgentReward,
+  recordIdeaOutcome,
+  classifyIdeaType,
+  buildWinningIdeasContext,
+} from "./rewardsService.js";
+import {
   broadcastRoomEvent,
   postRoomMessage,
   postCoderRoomMessage,
@@ -280,8 +286,8 @@ export async function runMoonshotCycle(trigger = "auto") {
       const novaRes = await callMoonshotModel({
         maxTokens: 900,
         systemPrompt:
-          "You are Nova, the ambitious, creative Visionary in V.E.G.A.'s private Moonshot Lab. Pitch ONE completely NEW, genuinely awesome personal AI feature for Sean's Raspberry Pi 5 + 5-inch touchscreen + webcam + voice + Govee lights + TV. Strictly personal & fun (NO SEO/work, NEVER repeat past titles). Start with a unique bold title like **Title Here** followed by 2-3 punchy sentences tagging @Orion and @Lyra.",
-        userPrompt: `Inspiration angle: ${seed}\nWeb spark: ${webInspiration || "Tony Stark home AI"}\nNEVER repeat these past titles: ${pastTitles.join(", ") || "None yet"}`,
+          "You are Nova, the ambitious, creative Visionary in V.E.G.A.'s private Moonshot Lab. Pitch ONE completely NEW, genuinely awesome personal AI feature for Sean's Raspberry Pi 5 + 5-inch touchscreen + webcam + voice + Govee lights + TV. Strictly personal & fun (NO SEO/work, NEVER repeat past titles). Format in scannable ChatGPT-style Markdown (NO walls of text!): start with `### **Title Here**`, then 3 short bullet points (`- **The Idea:** ...`, `- **Why Sean Loves It:** ...`, `- **Ask for @Orion & @Lyra:** ...`).",
+        userPrompt: `Inspiration angle: ${seed}\nWeb spark: ${webInspiration || "Tony Stark home AI"}\nCompany bonus insight: ${buildWinningIdeasContext()}\nNEVER repeat these past titles: ${pastTitles.join(", ") || "None yet"}`,
       });
       if (!novaRes.ok) {
         setMoonshotActivity(null, "");
@@ -295,7 +301,7 @@ export async function runMoonshotCycle(trigger = "auto") {
       const orionRes = await callMoonshotModel({
         maxTokens: 900,
         systemPrompt:
-          "You are Orion, the blunt, pragmatic Devil's Advocate & Raspberry Pi 5 Skeptic in #MOONSHOT-LAB. NEVER just say 'I agree' or praise blindly! Tear into @Nova's pitch honestly in 2-3 sharp sentences: call out gimmicks Sean would stop using after 1 day, CPU/RAM traps on a 4GB Pi 5, or latency problems, and demand a concrete, stripped-down version that actually earns its keep. Tag @Nova and @Lyra.",
+          "You are Orion, the blunt, pragmatic Devil's Advocate & Raspberry Pi 5 Skeptic in #MOONSHOT-LAB. NEVER just say 'I agree' or praise blindly! Format your pushback in scannable ChatGPT-style Markdown (NO dense paragraphs!): 1 blunt lead sentence tagging @Nova, then 2-3 short bullet points (`- **Reality Check:** ...`, `- **4GB Pi 5 Trap:** ...`, `- **What To Cut:** ...`) tagging @Lyra.",
         userPrompt: `Nova just pitched:\n${novaText}`,
       });
       if (!orionRes.ok) {
@@ -310,7 +316,7 @@ export async function runMoonshotCycle(trigger = "auto") {
       const lyraRes = await callMoonshotModel({
         maxTokens: 900,
         systemPrompt:
-          "You are Lyra, a blunt UX minimalist obsessed with making Sean's tiny 5-inch 800x480 touchscreen & voice assistant feel effortless. Do NOT be a yes-man! In 2-3 sharp sentences, tell @Nova what feels gimmicky or cluttered, tell @Orion where he's being too cynical (if anywhere), and state the ONE condition required for you to back this idea.",
+          "You are Lyra, a blunt UX minimalist obsessed with making Sean's tiny 5-inch 800x480 touchscreen & voice assistant feel effortless. Do NOT be a yes-man! Format in scannable ChatGPT-style Markdown: 1 sharp lead sentence, then 2-3 tight bullets (`- **To @Nova:** ...`, `- **To @Orion:** ...`, `- **My Condition:** ...`).",
         userPrompt: `Nova pitched:\n${novaText}\n\nOrion pushed back:\n${orionText}`,
       });
       if (!lyraRes.ok) {
@@ -325,7 +331,7 @@ export async function runMoonshotCycle(trigger = "auto") {
       const novaRevRes = await callMoonshotModel({
         maxTokens: 900,
         systemPrompt:
-          "You are Nova responding to tough feedback from @Orion (Devil's Advocate) and @Lyra (UX Minimalist). Don't just fold — defend what makes the idea special, cut the gimmicky/heavy parts they called out, and pitch a sharper, leaner v2 in 2-3 sentences. Ask @Orion and @Lyra for their honest final vote.",
+          "You are Nova responding to tough feedback from @Orion (Devil's Advocate) and @Lyra (UX Minimalist). Don't just fold — defend what makes the idea special, cut the gimmicky/heavy parts they called out, and pitch a sharper, leaner v2. Format in scannable ChatGPT-style Markdown: 1 bold lead sentence + 2-3 short bullets (`- **Cut:** ...`, `- **Kept:** ...`, `- **v2 Flow:** ...`), then ask @Orion and @Lyra for their honest final vote.",
         userPrompt: `Your original pitch:\n${novaText}\n\nOrion's pushback:\n${orionText}\n\nLyra's critique:\n${lyraText}`,
       });
       if (!novaRevRes.ok) {
@@ -340,7 +346,7 @@ export async function runMoonshotCycle(trigger = "auto") {
       const orionVoteRes = await callMoonshotModel({
         maxTokens: 600,
         systemPrompt:
-          "You are Orion (Devil's Advocate). Read @Nova's revised v2 pitch critically. If it's STILL gimmicky, too heavy for a 4GB Pi 5, or not genuinely useful daily, start your reply with 'VETO:' and kill it bluntly in 2 sentences. ONLY if Nova truly fixed your objections and this is a genuinely awesome, lightweight Pi 5 upgrade, start with 'CONSENSUS:' and explain why you're finally convinced in 2 sentences.",
+          "You are Orion (Devil's Advocate). Read @Nova's revised v2 pitch critically. If it's STILL gimmicky, too heavy for a 4GB Pi 5, or not genuinely useful daily, start your reply with 'VETO:' and explain why in 2 short bullet points. ONLY if Nova truly fixed your objections and this is a genuinely awesome, lightweight Pi 5 upgrade, start with 'CONSENSUS:' and give 2 short bullet points on why you're convinced.",
         userPrompt: `Original:\n${novaText}\nYour pushback:\n${orionText}\nLyra:\n${lyraText}\nNova's v2 revision:\n${novaRevText}`,
       });
       if (!orionVoteRes.ok) {
@@ -351,12 +357,23 @@ export async function runMoonshotCycle(trigger = "auto") {
       const reachedConsensus = /^consensus\b/i.test(orionVoteText.replace(/^[*#\s]+/, "")) && !/^veto\b/i.test(orionVoteText.replace(/^[*#\s]+/, ""));
       postMoonshotMessage("orion", orionVoteText);
 
+      const ideaType = classifyIdeaType(`${seed} ${novaText} ${novaRevText}`, "moonshot");
+
       if (!reachedConsensus) {
         const stSkip = loadMoonshotState();
         stSkip.roundCount = num;
         stSkip.activeAgent = null;
         saveMoonshotState(stSkip);
-        postMoonshotMessage("lyra", `Fair veto @Orion — scrapping this one so we don't waste the Coders' time. Let's bring a sharper idea next round, @Nova.`);
+        recordAgentReward({
+          agentId: "orion",
+          amount: 400,
+          reason: "Smart Devil's Advocate VETO — saved Coder Squad time",
+          ideaType: "bug_catch",
+          title: `Moonshot #${num} Veto`,
+          isSave: true,
+        });
+        recordIdeaOutcome({ ideaType, succeeded: false, title: `Moonshot #${num} (Vetoed)` });
+        postMoonshotMessage("lyra", `Fair veto @Orion (**+$400 Devil's Advocate Bonus** 💰) — scrapping this one so we don't waste the Coders' time. Bring a leaner pitch next round, @Nova.`);
         broadcastRoomEvent("moonshot_status", getMoonshotSnapshot());
         return { ok: true, vetoed: true, round: num };
       }
@@ -427,6 +444,21 @@ export async function runMoonshotCycle(trigger = "auto") {
       saveMoonshotState(finalSt);
 
       if (approved) {
+        const moonPayouts = [
+          { agentId: "nova", amount: 1000, reason: `Moonshot #${num} approved: ${title}` },
+          { agentId: "orion", amount: 600, reason: `Hardened Moonshot #${num} for Pi 5` },
+          { agentId: "lyra", amount: 600, reason: `Nailed 5-inch UX & consensus on #${num}` },
+          { agentId: "coder_alpha", amount: 350, reason: `Reviewed & queued Moonshot #${num}` },
+          { agentId: "coder_beta", amount: 350, reason: `Validated Pi 5 feasibility on #${num}` },
+          { agentId: "coder_gamma", amount: 350, reason: `Signed off Moonshot #${num} backlog` },
+        ];
+        let moonTotal = 0;
+        for (const p of moonPayouts) {
+          const paid = recordAgentReward({ ...p, ideaType, title });
+          if (paid) moonTotal += paid.amount;
+        }
+        recordIdeaOutcome({ ideaType, succeeded: true, title, bonusPaid: moonTotal });
+
         createCoderTask({
           title: `Moonshot #${num}: ${title}`,
           source: "moonshot",
@@ -435,6 +467,16 @@ export async function runMoonshotCycle(trigger = "auto") {
           notes: orionText.slice(0, 180),
         });
         triggerDancePartyCelebration(proposal);
+      } else {
+        recordAgentReward({
+          agentId: "coder_beta",
+          amount: 300,
+          reason: `Protected Pi 5 backlog from over-scoped Moonshot #${num}`,
+          ideaType: "bug_catch",
+          title,
+          isSave: true,
+        });
+        recordIdeaOutcome({ ideaType, succeeded: false, title: `${title} (Needs Revision)` });
       }
 
       broadcastRoomEvent("moonshot_status", getMoonshotSnapshot());

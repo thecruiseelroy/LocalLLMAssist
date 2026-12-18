@@ -289,6 +289,23 @@ try {
   assert.deepEqual(parseShipperDirective("push to github"), { mode: "push" });
   assert.equal(parseShipperDirective("make the neon glow brighter"), null);
 
+  // 15. Company wage-style rewards & bonus system
+  const bonusRes = await fetch(`${base}/api/agents/rewards/bonus`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ agentId: "orion", amount: 500, reason: "Smoke test bonus" }),
+  });
+  assert.equal(bonusRes.status, 200);
+  const bonusBody = await bonusRes.json();
+  assert.equal(bonusBody.ok, true);
+  assert.equal(bonusBody.entry.agentId, "orion");
+  assert.equal(bonusBody.entry.amount, 500);
+  const stateWithRewardsRes = await fetch(`${base}/api/agents/state`);
+  assert.equal(stateWithRewardsRes.status, 200);
+  const stateWithRewards = await stateWithRewardsRes.json();
+  assert.ok(stateWithRewards.rewards.totalBonusesPaid >= 500);
+  assert.ok(Array.isArray(stateWithRewards.rewards.ideaLeaderboard));
+
   console.log("ALL_SMOKE_TESTS_PASSED");
 } finally {
   server.close();

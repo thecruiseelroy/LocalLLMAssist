@@ -44,6 +44,8 @@ import {
   revertCommittedChange,
   shipperFlattenAndPush,
   updateCoderTaskAction,
+  postRoomMessage,
+  broadcastRoomEvent,
 } from "./services/agentWarRoomService.js";
 import {
   getMoonshotSnapshot,
@@ -51,6 +53,7 @@ import {
   postMoonshotMessage,
   runMoonshotCycle,
 } from "./services/moonshotService.js";
+import { getRewardsSnapshot, grantSeanBonus } from "./services/rewardsService.js";
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -239,6 +242,7 @@ export function createServer() {
         return sendJson(res, 200, {
           ...getWarRoomSnapshot(),
           moonshot: getMoonshotSnapshot(),
+          rewards: getRewardsSnapshot(),
           scheduleMode: getScheduleMode(),
           tunnelUrl: getPublicTunnelUrl(),
           recentCommits,
@@ -278,6 +282,19 @@ export function createServer() {
       if (req.method === "POST" && pathname === "/api/agents/tasks/action") {
         const body = await readJsonBody(req);
         return sendJson(res, 200, updateCoderTaskAction(body.taskId, body.action));
+      }
+      if (req.method === "POST" && pathname === "/api/agents/rewards/bonus") {
+        const body = await readJsonBody(req);
+        const result = grantSeanBonus(body.agentId, body.amount || 500, body.reason || "Sean Spot Bonus");
+        if (result.ok) {
+          postRoomMessage(
+            "sean",
+            `💰 **Spot Bonus Awarded!** Gave **${result.entry.agentName}** a **+$${result.entry.amount.toLocaleString()}** bonus — _${result.entry.reason}_`,
+            { type: "deployed" }
+          );
+          broadcastRoomEvent("status", { ...getWarRoomSnapshot(), rewards: result.snapshot });
+        }
+        return sendJson(res, result.ok ? 200 : 400, result);
       }
       if (req.method === "POST" && pathname === "/api/agents/ship") {
         const body = await readJsonBody(req);

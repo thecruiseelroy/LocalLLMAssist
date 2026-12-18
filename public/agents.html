@@ -4,6 +4,9 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>V.E.G.A. — Live Agent Chat &amp; Code Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,400;0,700;0,900;1,400&display=swap" rel="stylesheet" />
   <style>
     :root {
       color-scheme: dark;
@@ -12,16 +15,26 @@
       --panel2: #0d1a28;
       --border: #17344d;
       --accent: #00d0ff;
-      --text: #e3f2fd;
-      --muted: #7fa3c2;
+      --text: #eaf4fc;
+      --muted: #8cb0ce;
       --green: #34d399;
       --red: #f87171;
       --amber: #fbbf24;
+      --gold: #fcd34d;
     }
     * { box-sizing: border-box; }
+    html { font-size: 16px; }
     body {
-      margin: 0; font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-      background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column;
+      margin: 0;
+      font-family: "Lato", system-ui, -apple-system, "Segoe UI", sans-serif;
+      font-size: 1rem;
+      line-height: 1.6;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      -webkit-font-smoothing: antialiased;
     }
     header {
       background: var(--panel); border-bottom: 1px solid var(--border);
@@ -30,20 +43,23 @@
     .brand { display: flex; align-items: center; gap: 10px; }
     .dot { width: 11px; height: 11px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px var(--green); animation: pulse 1.8s infinite; }
     @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.45; } }
-    h1 { margin: 0; font-size: 16px; letter-spacing: 0.08em; color: var(--accent); }
-    .sub { font-size: 12px; color: var(--muted); }
+    h1 { margin: 0; font-size: 1.05rem; font-weight: 900; letter-spacing: 0.06em; color: var(--accent); }
+    .sub { font-size: 0.85rem; color: var(--muted); }
     a.btn, button {
       cursor: pointer; border: 1px solid #214e73; background: #102437; color: #e2f3ff;
-      padding: 7px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; text-decoration: none;
+      padding: 7px 12px; border-radius: 8px; font-family: "Lato", system-ui, sans-serif;
+      font-size: 0.82rem; font-weight: 700; text-decoration: none;
     }
     button:hover, a.btn:hover { border-color: var(--accent); }
     button.primary { background: #0c587a; border-color: var(--accent); color: #fff; }
     button.danger { background: #4c1117; border-color: #ef4444; color: #fecaca; }
+    button.gold { background: rgba(251, 191, 36, 0.14); border-color: #f59e0b; color: #fde68a; }
+    button.gold:hover { background: rgba(251, 191, 36, 0.25); }
 
     .layout {
-      flex: 1; min-height: 0; display: grid; grid-template-columns: 245px minmax(340px, 1.25fr) minmax(320px, 1fr); gap: 12px; padding: 12px;
+      flex: 1; min-height: 0; display: grid; grid-template-columns: 265px minmax(380px, 1.35fr) minmax(340px, 1fr); gap: 12px; padding: 12px;
     }
-    @media (max-width: 1020px) {
+    @media (max-width: 1080px) {
       body { height: auto; min-height: 100vh; }
       .layout { grid-template-columns: 1fr; }
     }
@@ -53,61 +69,135 @@
     }
     .col-head {
       padding: 11px 14px; border-bottom: 1px solid var(--border); background: var(--panel2);
-      display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 700;
-      letter-spacing: 0.08em; color: #8ad8ff;
+      display: flex; justify-content: space-between; align-items: center; font-size: 0.82rem; font-weight: 900;
+      letter-spacing: 0.06em; color: #8ad8ff;
     }
-    .scroll { flex: 1; overflow-y: auto; padding: 12px; }
+    .scroll { flex: 1; overflow-y: auto; padding: 14px; }
 
     .agent-card {
-      padding: 10px; border: 1px solid #153149; background: #071019; border-radius: 9px; margin-bottom: 9px;
+      padding: 11px 12px; border: 1px solid #153149; background: #071019; border-radius: 10px; margin-bottom: 9px;
       transition: border-color 0.2s, box-shadow 0.2s;
     }
-    .agent-card.active { border-color: var(--accent); box-shadow: 0 0 14px rgba(0, 208, 255, 0.18); }
-    .agent-top { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 700; }
-    .agent-role { font-size: 11px; color: var(--muted); margin-top: 2px; }
-    .agent-work { font-size: 11px; color: #b9e4ff; margin-top: 6px; padding-top: 6px; border-top: 1px solid #12293e; line-height: 1.35; }
-
-    .msg {
-      padding: 10px 13px; border-radius: 11px; background: #071019; border: 1px solid #152d42; margin-bottom: 10px;
+    .agent-card.active { border-color: var(--accent); box-shadow: 0 0 14px rgba(0, 208, 255, 0.22); }
+    .agent-top { display: flex; justify-content: space-between; align-items: center; font-size: 0.95rem; font-weight: 900; }
+    .agent-role { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+    .agent-comp {
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+      font-size: 0.78rem; color: #fcd34d; margin-top: 5px; font-weight: 700;
     }
-    .msg.user { background: #141029; border-color: #5b3694; }
-    .msg.deployed { border-color: rgba(52, 211, 153, 0.5); background: rgba(16, 48, 36, 0.35); }
-    .msg-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 5px; }
+    .agent-work { font-size: 0.84rem; color: #b9e4ff; margin-top: 6px; padding-top: 6px; border-top: 1px solid #12293e; line-height: 1.4; }
+
+    /* ChatGPT-style scannable message cards */
+    .msg {
+      padding: 15px 18px; border-radius: 13px; background: #08131f; border: 1px solid #163148; margin-bottom: 13px;
+    }
+    .msg.user { background: #16112c; border-color: #6b43ad; }
+    .msg.deployed { border-color: rgba(52, 211, 153, 0.55); background: rgba(14, 45, 34, 0.42); }
+    .msg-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
     .badge {
-      font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px;
+      font-size: 0.78rem; font-weight: 900; padding: 3px 10px; border-radius: 999px;
       background: #102a40; letter-spacing: 0.04em;
     }
-    .msg-ts { font-size: 11px; color: var(--muted); }
-    .msg-body { font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+    .msg-ts { font-size: 0.78rem; color: var(--muted); }
+
+    /* 1rem Lato scannable Markdown typography */
+    .msg-body {
+      font-family: "Lato", system-ui, sans-serif;
+      font-size: 1rem;
+      line-height: 1.68;
+      color: var(--text);
+      word-break: break-word;
+    }
+    .msg-body p { margin: 0 0 11px; }
+    .msg-body p:last-child { margin-bottom: 0; }
+    .msg-body h2, .msg-body h3, .msg-body h4 {
+      margin: 4px 0 9px; font-weight: 900; line-height: 1.35; color: #ffffff;
+    }
+    .msg-body h2 { font-size: 1.15rem; color: #7dd3fc; }
+    .msg-body h3 { font-size: 1.06rem; color: #bae6fd; }
+    .msg-body h4 { font-size: 1rem; color: #e0f2fe; }
+    .msg-body ul, .msg-body ol {
+      margin: 6px 0 11px; padding-left: 22px;
+    }
+    .msg-body ul:last-child, .msg-body ol:last-child { margin-bottom: 0; }
+    .msg-body li { margin-bottom: 6px; padding-left: 2px; }
+    .msg-body li:last-child { margin-bottom: 0; }
+    .msg-body strong { color: #ffffff; font-weight: 900; }
+    .msg-body em { color: #cde8ff; font-style: italic; }
+    .msg-body blockquote {
+      margin: 8px 0 11px; padding: 9px 14px;
+      border-left: 3px solid var(--accent);
+      background: rgba(0, 208, 255, 0.07);
+      border-radius: 0 8px 8px 0;
+      color: #d6ecff;
+    }
+    .msg-body code {
+      background: #0d253a; border: 1px solid #1b4363; padding: 1px 6px; border-radius: 5px;
+      font-family: ui-monospace, Consolas, monospace; font-size: 0.88rem; color: #7de3ff;
+    }
+    .msg-body a { color: #38bdf8; text-decoration: underline; font-weight: 700; }
+    .md-mention {
+      color: #38bdf8; font-weight: 900; background: rgba(56, 189, 248, 0.12);
+      padding: 0 5px; border-radius: 4px;
+    }
 
     .typing-bar {
-      min-height: 26px; padding: 5px 14px; font-size: 12px; color: #7dd3fc;
+      min-height: 30px; padding: 6px 14px; font-size: 0.88rem; color: #7dd3fc;
       background: #07121d; border-top: 1px solid #122a40; display: flex; align-items: center; gap: 8px;
     }
     .chat-input-bar {
-      padding: 10px; border-top: 1px solid var(--border); background: var(--panel2);
+      padding: 10px 12px; border-top: 1px solid var(--border); background: var(--panel2);
       display: flex; gap: 8px; align-items: center;
     }
     .chat-input-bar input {
-      flex: 1; padding: 10px 12px; border-radius: 8px; border: 1px solid #224a6b;
-      background: #060f18; color: #eef8ff; font-size: 13.5px; outline: none;
+      flex: 1; padding: 11px 14px; border-radius: 9px; border: 1px solid #224a6b;
+      background: #060f18; color: #eef8ff; font-family: "Lato", system-ui, sans-serif;
+      font-size: 1rem; outline: none;
     }
     .chat-input-bar input:focus { border-color: var(--accent); }
 
     .change-card {
-      background: #071019; border: 1px solid #18364f; border-radius: 10px; padding: 11px; margin-bottom: 10px;
+      background: #071019; border: 1px solid #18364f; border-radius: 10px; padding: 13px; margin-bottom: 11px;
     }
     .change-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-    .change-title { font-size: 13px; font-weight: 700; color: #eff8ff; }
-    .change-meta { font-size: 11px; color: var(--muted); margin: 4px 0 8px; }
+    .change-title { font-size: 0.98rem; font-weight: 900; color: #eff8ff; }
+    .change-meta { font-size: 0.82rem; color: var(--muted); margin: 4px 0 8px; }
     pre.diff {
-      margin: 0; padding: 9px; border-radius: 7px; background: #04090f; border: 1px solid #112436;
-      font-family: ui-monospace, Consolas, monospace; font-size: 11px; line-height: 1.4;
-      overflow-x: auto; max-height: 240px; white-space: pre;
+      margin: 8px 0 0; padding: 10px; border-radius: 8px; background: #04090f; border: 1px solid #112436;
+      font-family: ui-monospace, Consolas, monospace; font-size: 0.8rem; line-height: 1.45;
+      overflow-x: auto; max-height: 260px; white-space: pre;
     }
     .d-add { color: #4ade80; }
     .d-del { color: #f87171; }
     .d-hdr { color: #60a5fa; }
+
+    /* Payroll & Rewards Styling */
+    .payroll-summary {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 14px;
+    }
+    .stat-box {
+      background: #07121e; border: 1px solid #1a3b58; border-radius: 10px; padding: 11px 12px;
+    }
+    .stat-label { font-size: 0.74rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.07em; font-weight: 700; }
+    .stat-val { font-size: 1.25rem; font-weight: 900; color: #fcd34d; margin-top: 2px; }
+    .section-hdr {
+      font-size: 0.78rem; font-weight: 900; letter-spacing: 0.08em; color: #7dd3fc;
+      margin: 14px 0 8px; text-transform: uppercase;
+    }
+    .idea-row {
+      background: #071019; border: 1px solid #16334c; border-radius: 9px; padding: 10px 12px; margin-bottom: 8px;
+    }
+    .idea-bar-wrap { height: 6px; background: #0f2234; border-radius: 999px; overflow: hidden; margin-top: 6px; }
+    .idea-bar-fill { height: 100%; background: linear-gradient(90deg, #00d0ff, #34d399); border-radius: 999px; }
+    .pay-row {
+      background: #071019; border: 1px solid #18364f; border-radius: 10px; padding: 11px 12px; margin-bottom: 8px;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .tier-pill {
+      font-size: 0.7rem; font-weight: 900; padding: 2px 7px; border-radius: 999px;
+      background: rgba(251, 191, 36, 0.16); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.35);
+    }
+
     .msg.party { border-color: #e879f9; background: linear-gradient(135deg, rgba(168, 85, 247, 0.22), rgba(14, 165, 233, 0.18)); }
     .party-overlay {
       position: fixed; inset: 0; z-index: 9999; pointer-events: none;
@@ -144,7 +234,8 @@
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <button id="btnHeaderCoders" class="primary" title="Open the private chat room for Coder Alpha, Coder Beta & Coder Gamma">🔒 CODER SQUAD ROOM <span id="hdrCoderCount">(0)</span></button>
       <button id="btnHeaderMoonshot" style="border-color:#c084fc;color:#f5d0fe" title="Open the parallel Moonshot Lab (Nova, Orion & Lyra)">🚀 MOONSHOT LAB <span id="hdrMoonshotCount">(0)</span></button>
-      <button id="btnHeaderTasks" style="border-color:#34d399;color:#a7f3d0" title="View Coder Tasks & Linked Moonshot Proposals">📋 TASKS &amp; PROPOSALS <span id="hdrTaskCount">(0)</span></button>
+      <button id="btnHeaderTasks" style="border-color:#34d399;color:#a7f3d0" title="View Coder Tasks & Linked Moonshot Proposals">📋 TASKS <span id="hdrTaskCount">(0)</span></button>
+      <button id="btnHeaderPayroll" class="gold" title="View AI Company Wages, Bonuses & Winning Idea Insights">💰 PAYROLL <span id="hdrBonusTotal">($0)</span></button>
       <button id="btnShipperPush" title="Have Shipper flatten agent commits and push to GitHub">🚀 FLATTEN &amp; PUSH</button>
       <a class="btn" href="/">📺 TOUCH HUD</a>
     </div>
@@ -159,9 +250,9 @@
     <section class="col">
       <div class="col-head" style="gap:8px;flex-wrap:wrap">
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-          <button id="tabMainRoom" class="primary" style="padding:4px 10px;font-size:11px">#VEGA-DEV-CHAT</button>
-          <button id="tabCodersRoom" style="padding:4px 10px;font-size:11px">🔒 #CODERS-PRIVATE-ROOM <span id="coderMsgBadge" style="opacity:0.8">(0)</span></button>
-          <button id="tabMoonshotRoom" style="padding:4px 10px;font-size:11px;border-color:#a855f7">🚀 #MOONSHOT-LAB <span id="moonshotMsgBadge" style="opacity:0.8">(0)</span></button>
+          <button id="tabMainRoom" class="primary" style="padding:5px 10px;font-size:0.78rem">#VEGA-DEV-CHAT</button>
+          <button id="tabCodersRoom" style="padding:5px 10px;font-size:0.78rem">🔒 #CODERS-PRIVATE-ROOM <span id="coderMsgBadge" style="opacity:0.8">(0)</span></button>
+          <button id="tabMoonshotRoom" style="padding:5px 10px;font-size:0.78rem;border-color:#a855f7">🚀 #MOONSHOT-LAB <span id="moonshotMsgBadge" style="opacity:0.8">(0)</span></button>
         </div>
         <span id="msgCount">0 msgs</span>
       </div>
@@ -175,9 +266,10 @@
 
     <section class="col">
       <div class="col-head" style="gap:6px;flex-wrap:wrap">
-        <div style="display:flex;gap:6px;align-items:center">
-          <button id="tabRightTasks" class="primary" style="padding:4px 9px;font-size:11px">📋 TASKS &amp; PROPOSALS <span id="taskTabCount">(0)</span></button>
-          <button id="tabRightDiffs" style="padding:4px 9px;font-size:11px">DIFFS <span id="changeCount">(0)</span></button>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+          <button id="tabRightTasks" class="primary" style="padding:4px 9px;font-size:0.76rem">📋 TASKS <span id="taskTabCount">(0)</span></button>
+          <button id="tabRightPayroll" style="padding:4px 9px;font-size:0.76rem;border-color:#f59e0b;color:#fde68a">💰 PAYROLL</button>
+          <button id="tabRightDiffs" style="padding:4px 9px;font-size:0.76rem">DIFFS <span id="changeCount">(0)</span></button>
         </div>
       </div>
       <div id="changesScroll" class="scroll"></div>
@@ -188,7 +280,7 @@
     <div class="party-card">
       <div class="dancers">🕺🤖💃🪩🎉</div>
       <h2 style="margin:0 0 6px;color:#f5d0fe;letter-spacing:0.06em">MOONSHOT APPROVED! DANCE PARTY!</h2>
-      <div id="partyTitle" style="font-size:16px;font-weight:700;color:#38bdf8;margin-bottom:14px"></div>
+      <div id="partyTitle" style="font-size:1.1rem;font-weight:900;color:#38bdf8;margin-bottom:14px"></div>
       <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
         <a id="partyDocLink" class="btn primary" href="#" target="_blank" style="background:#7e22ce;border-color:#e879f9">📄 OPEN PROPOSAL DOC</a>
         <button id="btnCloseParty">AWESOME!</button>

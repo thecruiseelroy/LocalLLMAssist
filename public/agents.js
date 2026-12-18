@@ -30,20 +30,26 @@ const moonshotMsgBadge = document.getElementById("moonshotMsgBadge");
 const btnHeaderCoders = document.getElementById("btnHeaderCoders");
 const btnHeaderMoonshot = document.getElementById("btnHeaderMoonshot");
 const btnHeaderTasks = document.getElementById("btnHeaderTasks");
+const btnHeaderPayroll = document.getElementById("btnHeaderPayroll");
 const tabRightTasks = document.getElementById("tabRightTasks");
+const tabRightPayroll = document.getElementById("tabRightPayroll");
 const tabRightDiffs = document.getElementById("tabRightDiffs");
 const taskTabCount = document.getElementById("taskTabCount");
-let activeRightTab = "tasks"; // "tasks" | "diffs"
+let activeRightTab = "tasks"; // "tasks" | "payroll" | "diffs"
 
 function setRightTab(tab) {
-  activeRightTab = tab === "diffs" ? "diffs" : "tasks";
+  activeRightTab = ["tasks", "payroll", "diffs"].includes(tab) ? tab : "tasks";
   tabRightTasks?.classList.toggle("primary", activeRightTab === "tasks");
+  tabRightPayroll?.classList.toggle("primary", activeRightTab === "payroll");
   tabRightDiffs?.classList.toggle("primary", activeRightTab === "diffs");
   renderChanges();
 }
 tabRightTasks?.addEventListener("click", () => setRightTab("tasks"));
+tabRightPayroll?.addEventListener("click", () => setRightTab("payroll"));
 tabRightDiffs?.addEventListener("click", () => setRightTab("diffs"));
 btnHeaderTasks?.addEventListener("click", () => setRightTab("tasks"));
+btnHeaderPayroll?.addEventListener("click", () => setRightTab("payroll"));
+
 const dancePartyOverlay = document.getElementById("dancePartyOverlay");
 const partyTitleEl = document.getElementById("partyTitle");
 const partyDocLink = document.getElementById("partyDocLink");
@@ -104,20 +110,139 @@ function esc(str) {
     .replaceAll('"', "&quot;");
 }
 
+function formatMoney(n) {
+  const num = Number(n || 0);
+  return `$${num.toLocaleString()}`;
+}
+
+function formatCompactMoney(n) {
+  const num = Number(n || 0);
+  if (num >= 1000000) return `$${(num / 1000000).toFixed(2)}M`;
+  if (num >= 1000) return `$${(num / 1000).toFixed(num % 1000 === 0 ? 0 : 1)}k`;
+  return `$${num}`;
+}
+
+function renderInlineMarkdown(text) {
+  let out = esc(text);
+  // Inline code first (protect from emphasis parsing)
+  const codeTokens = [];
+  out = out.replace(/`([^`\n]+)`/g, (_m, code) => {
+    const idx = codeTokens.push(`<code>${code}</code>`) - 1;
+    return `@@CODE${idx}@@`;
+  });
+  // Markdown links
+  out = out.replace(
+    /\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/api\/moonshot\/doc\/[^\s)]+)\)/g,
+    '<a href="$2" target="_blank" rel="noopener">$1</a>'
+  );
+  // Bold (**text**)
+  out = out.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+  // Italics (*text* or _text_)
+  out = out.replace(/(^|[^*\w])\*([^*\n]+)\*(?!\*)/g, "$1<em>$2</em>");
+  out = out.replace(/(^|[^_\w])_([^_\n]+)_(?!_)/g, "$1<em>$2</em>");
+  // @Mentions
+  out = out.replace(
+    /(^|\s)(@(?:Scout|Architect|Coder(?:\s+(?:Alpha|Beta|Gamma))?|Senior|Reviewer|Shipper|Nova|Orion|Lyra|Sean))/gi,
+    '$1<span class="md-mention">$2</span>'
+  );
+  // Restore code pills
+  out = out.replace(/@@CODE(\d+)@@/g, (_m, i) => codeTokens[Number(i)] || "");
+  return out;
+}
+
+function renderProseBlocks(prose) {
+  const normalized = String(prose || "").replace(/\r\n/g, "\n").trim();
+  if (!normalized) return "";
+  const lines = normalized.split("\n");
+  const html = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i].trim();
+    if (!line) {
+      i++;
+      continue;
+    }
+
+    // Headings: #, ##, ###
+    const hMatch = line.match(/^(#{1,4})\s+(.+)$/);
+    if (hMatch) {
+      const level = Math.min(4, Math.max(2, hMatch[1].length + 1));
+      html.push(`<h${level}>${renderInlineMarkdown(hMatch[2])}</h${level}>`);
+      i++;
+      continue;
+    }
+
+    // Blockquotes: > ...
+    if (/^>\s?/.test(line)) {
+      const qLines = [];
+      while (i < lines.length && /^>\s?/.test(lines[i].trim())) {
+        qLines.push(lines[i].trim().replace(/^>\s?/, ""));
+        i++;
+      }
+      html.push(`<blockquote>${qLines.map((l) => renderInlineMarkdown(l)).join("<br/>")}</blockquote>`);
+      continue;
+    }
+
+    // Unordered list: - , * , •
+    if (/^[-*•]\s+/.test(line)) {
+      const items = [];
+      while (i < lines.length && /^[-*•]\s+/.test(lines[i].trim())) {
+        items.push(`<li>${renderInlineMarkdown(lines[i].trim().replace(/^[-*•]\s+/, ""))}</li>`);
+        i++;
+      }
+      html.push(`<ul>${items.join("")}</ul>`);
+      continue;
+    }
+
+    // Ordered list: 1. , 2.
+    if (/^\d+\.\s+/.test(line)) {
+      const items = [];
+      while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
+        items.push(`<li>${renderInlineMarkdown(lines[i].trim().replace(/^\d+\.\s+/, ""))}</li>`);
+        i++;
+      }
+      html.push(`<ol>${items.join("")}</ol>`);
+      continue;
+    }
+
+    // Regular paragraph — gather consecutive non-special lines
+    const pLines = [];
+    while (
+      i < lines.length &&
+      lines[i].trim() &&
+      !/^(#{1,4}\s+|>\s?|[-*•]\s+|\d+\.\s+)/.test(lines[i].trim())
+    ) {
+      pLines.push(lines[i].trim());
+      i++;
+    }
+    const joined = pLines.join(" ");
+
+    // Auto-break very long wall-of-text paragraphs (3+ sentences, >260 chars) into scannable paragraphs
+    if (joined.length > 260) {
+      const sentences = joined.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) || [joined];
+      if (sentences.length >= 3) {
+        const mid = Math.ceil(sentences.length / 2);
+        html.push(`<p>${renderInlineMarkdown(sentences.slice(0, mid).join("").trim())}</p>`);
+        html.push(`<p>${renderInlineMarkdown(sentences.slice(mid).join("").trim())}</p>`);
+        continue;
+      }
+    }
+    html.push(`<p>${renderInlineMarkdown(joined)}</p>`);
+  }
+
+  return html.join("");
+}
+
 function renderMarkdownLite(raw) {
   const parts = String(raw || "").split(/(```[\s\S]*?```)/g);
   return parts
     .map((part) => {
       if (part.startsWith("```") && part.endsWith("```")) {
         const inner = part.replace(/^```[a-zA-Z0-9_-]*\r?\n?/, "").replace(/\r?\n?```$/, "");
-        return `<pre class="diff" style="margin-top:6px;color:#cde4f7">${esc(inner)}</pre>`;
+        return `<pre class="diff" style="color:#cde4f7">${esc(inner)}</pre>`;
       }
-      let out = esc(part);
-      out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/api\/moonshot\/doc\/[^\s)]+)\)/g, '<a href="$2" target="_blank" style="color:#38bdf8;text-decoration:underline;font-weight:700">$1</a>');
-      out = out.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
-      out = out.replace(/`([^`\n]+)`/g, '<code style="background:#0c2236;padding:1px 5px;border-radius:4px;color:#7de3ff">$1</code>');
-      out = out.replace(/(^|\s)(@(?:Scout|Architect|Coder(?:\s+(?:Alpha|Beta|Gamma))?|Senior|Reviewer|Shipper|Nova|Orion|Lyra|Sean))/gi, '$1<strong style="color:#38bdf8">$2</strong>');
-      return out;
+      return renderProseBlocks(part);
     })
     .join("");
 }
@@ -158,17 +283,34 @@ function renderAgents() {
   ];
   const moonWork = snapshot.moonshot?.agentWork || {};
   const moonActive = snapshot.moonshot?.activeAgent;
+  const payMap = {};
+  for (const emp of snapshot.rewards?.leaderboard || []) {
+    payMap[emp.id] = emp;
+  }
+
+  const hdrBonusEl = document.getElementById("hdrBonusTotal");
+  if (hdrBonusEl) {
+    hdrBonusEl.textContent = `(${formatMoney(snapshot.rewards?.totalBonusesPaid || 0)})`;
+  }
 
   els.agentsList.innerHTML = team
     .map((a) => {
       const isAct = activeId === a.id || moonActive === a.id;
       const doing = workMap[a.id] || moonWork[a.id] || "Listening in #vega-dev-chat";
+      const pay = payMap[a.id];
+      const compHtml = pay
+        ? `<div class="agent-comp">
+            <span>💰 ${formatCompactMoney(pay.totalComp)}/yr</span>
+            <span style="color:${pay.bonusesEarned > 0 ? "#34d399" : "#8cb0ce"}">+${formatMoney(pay.bonusesEarned)}</span>
+          </div>`
+        : "";
       return `<div class="agent-card ${isAct ? "active" : ""}">
         <div class="agent-top">
           <span style="color:${esc(a.color)}">${esc(a.name)}</span>
           <span class="badge" style="color:${esc(a.color)}">${isAct ? "TYPING..." : esc(a.badge)}</span>
         </div>
         <div class="agent-role">${esc(a.role)}</div>
+        ${compHtml}
         <div class="agent-work">${esc(doing)}</div>
       </div>`;
     })
@@ -181,7 +323,7 @@ function renderAgents() {
     els.phaseSubtitle.textContent = `${activeProfile.name}: ${activity}`;
   } else {
     els.typingBar.textContent = "💬 Agents active in #vega-dev-chat — type below anytime";
-    els.phaseSubtitle.textContent = `Live on Raspberry Pi 5 • ${snapshot.totalApplied || 0} real code upgrades deployed`;
+    els.phaseSubtitle.textContent = `Live on Raspberry Pi 5 • ${snapshot.totalApplied || 0} upgrades • ${formatMoney(snapshot.rewards?.totalBonusesPaid || 0)} bonuses paid`;
   }
 }
 
@@ -199,23 +341,25 @@ function renderMessages() {
 
   const msgs = activeRoomTab === "coders" ? coderMsgs : activeRoomTab === "moonshot" ? moonMsgs : mainMsgs;
   els.msgCount.textContent = `${msgs.length} msgs`;
-  const wasAtBottom = els.chatScroll.scrollHeight - els.chatScroll.scrollTop - els.chatScroll.clientHeight < 80;
+  const wasAtBottom = els.chatScroll.scrollHeight - els.chatScroll.scrollTop - els.chatScroll.clientHeight < 90;
+
   if (!msgs.length && activeRoomTab === "coders") {
     els.chatScroll.innerHTML = `<div class="msg">
-      <div class="msg-body">Coder Alpha (Qwen 3.5 2B), Coder Beta (Qwen Coder 1.5B), and Coder Gamma (Gemma 3 1B) will debate and draft code privately here as soon as Architect hands them the next task.</div>
+      <div class="msg-body"><p>Coder Alpha (Qwen 3.5 2B), Coder Beta (Qwen Coder 1.5B), and Coder Gamma (Gemma 3 1B) will debate and draft code privately here as soon as Architect hands them the next task.</p></div>
     </div>`;
     return;
   }
   if (!msgs.length && activeRoomTab === "moonshot") {
     els.chatScroll.innerHTML = `<div class="msg">
-      <div class="msg-body">Nova (Visionary), Orion (Pi 5 Feasibility), and Lyra (UX &amp; Consensus) are brainstorming game-changing V.E.G.A. moonshots in parallel! Once they hit consensus, they link the Proposal Doc and send it to the Coder Squad for approval + a Dance Party!</div>
+      <div class="msg-body"><p>Nova (Visionary), Orion (Devil's Advocate), and Lyra (UX Minimalist) are debating game-changing V.E.G.A. moonshots in parallel! Hard-won consensus earns company bonuses and a Dance Party!</p></div>
     </div>`;
     return;
   }
+
   els.chatScroll.innerHTML = msgs
     .map((m) => {
       const timeStr = m.ts ? new Date(m.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
-      const diffBlock = m.diff ? `<pre class="diff" style="margin-top:8px">${formatDiffHtml(m.diff)}</pre>` : "";
+      const diffBlock = m.diff ? `<pre class="diff">${formatDiffHtml(m.diff)}</pre>` : "";
       const modelTag = m.model ? ` • ${m.model}` : "";
       return `<div class="msg ${esc(m.type)}">
         <div class="msg-head">
@@ -227,9 +371,92 @@ function renderMessages() {
       </div>`;
     })
     .join("");
+
   if (wasAtBottom || msgs.length <= 10) {
     els.chatScroll.scrollTop = els.chatScroll.scrollHeight;
   }
+}
+
+function renderPayrollPanel() {
+  const r = snapshot?.rewards;
+  if (!r) {
+    els.changesScroll.innerHTML = `<div class="change-card"><div class="change-meta">Loading company payroll &amp; bonus ledger...</div></div>`;
+    return;
+  }
+
+  const ideasHtml = (r.ideaLeaderboard || [])
+    .map((c) => {
+      const pct = c.proposed > 0 ? c.winRate : 0;
+      return `<div class="idea-row">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <div style="font-weight:900;font-size:0.92rem">${esc(c.icon)} ${esc(c.label)}</div>
+          <div style="font-size:0.82rem;font-weight:900;color:#34d399">${c.proposed ? `${pct}% win` : "New"}</div>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:0.78rem;color:#8cb0ce;margin-top:3px">
+          <span>${c.succeeded} shipped / ${c.proposed} pitched</span>
+          <span style="color:#fcd34d;font-weight:700">${formatMoney(c.bonusesPaid)} paid</span>
+        </div>
+        <div class="idea-bar-wrap"><div class="idea-bar-fill" style="width:${Math.max(4, pct)}%"></div></div>
+      </div>`;
+    })
+    .join("");
+
+  const empHtml = (r.leaderboard || [])
+    .map((e, idx) => {
+      const medal = idx === 0 && e.bonusesEarned > 0 ? "🏆 " : idx === 1 && e.bonusesEarned > 0 ? "🥈 " : idx === 2 && e.bonusesEarned > 0 ? "🥉 " : "";
+      return `<div class="pay-row">
+        <div style="min-width:0">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <span style="font-weight:900;font-size:0.96rem;color:${esc(e.color)}">${medal}${esc(e.name)}</span>
+            <span class="tier-pill">${esc(e.tier)}</span>
+          </div>
+          <div style="font-size:0.78rem;color:#8cb0ce;margin-top:2px">${esc(e.role)} &bull; ${e.wins} wins &bull; ${e.saves} saves</div>
+          <div style="font-size:0.84rem;margin-top:4px">
+            <span style="color:#9ec5e6">Base ${formatCompactMoney(e.baseSalary)}</span>
+            <span style="color:#34d399;font-weight:900"> + ${formatMoney(e.bonusesEarned)} bonus</span>
+            <span style="color:#fcd34d;font-weight:900"> = ${formatCompactMoney(e.totalComp)}/yr</span>
+          </div>
+        </div>
+        <button class="gold" onclick="awardSpotBonus('${esc(e.id)}','${esc(e.name)}')" style="white-space:nowrap;padding:6px 10px" title="Give ${esc(e.name)} a $500 spot bonus">+$500</button>
+      </div>`;
+    })
+    .join("");
+
+  const logHtml = (r.payoutLog || []).length
+    ? r.payoutLog
+        .slice(0, 12)
+        .map((p) => {
+          const ts = p.ts ? new Date(p.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+          return `<div class="idea-row" style="padding:8px 11px">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <span style="font-weight:900;font-size:0.88rem;color:${esc(p.color)}">${esc(p.agentName)} <span style="color:#34d399">+${formatMoney(p.amount)}</span></span>
+              <span style="font-size:0.75rem;color:#8cb0ce">${esc(ts)}</span>
+            </div>
+            <div style="font-size:0.82rem;color:#cfe7fa;margin-top:2px">${esc(p.reason)}</div>
+            <div style="font-size:0.74rem;color:#8cb0ce;margin-top:2px">${esc(p.ideaLabel)}</div>
+          </div>`;
+        })
+        .join("")
+    : `<div class="change-card"><div class="change-meta">No bonuses paid out yet — agents earn automatic bonuses whenever code ships, Moonshots pass consensus, or Orion/Reviewer catches a bug!</div></div>`;
+
+  els.changesScroll.innerHTML = `
+    <div class="payroll-summary">
+      <div class="stat-box">
+        <div class="stat-label">Bonuses Paid</div>
+        <div class="stat-val" style="color:#34d399">${formatMoney(r.totalBonusesPaid)}</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Annual Comp Budget</div>
+        <div class="stat-val">${formatCompactMoney(r.totalCompBudget)}</div>
+      </div>
+    </div>
+    <div class="section-hdr">💡 WHAT IDEAS ACTUALLY WORK</div>
+    ${ideasHtml}
+    <div class="section-hdr">🏢 COMPANY WAGE &amp; BONUS LEADERBOARD</div>
+    ${empHtml}
+    <div class="section-hdr">🧾 RECENT BONUS PAYOUTS</div>
+    ${logHtml}
+  `;
 }
 
 function renderChanges() {
@@ -245,6 +472,11 @@ function renderChanges() {
   const hdrTaskEl = document.getElementById("hdrTaskCount");
   if (hdrTaskEl) hdrTaskEl.textContent = `(${openTasks})`;
 
+  if (activeRightTab === "payroll") {
+    renderPayrollPanel();
+    return;
+  }
+
   if (activeRightTab === "tasks") {
     const tasksHtml = tasks.length
       ? tasks
@@ -257,19 +489,19 @@ function renderChanges() {
                 <div>
                   <div class="change-title">${esc(t.title)}</div>
                   <div class="change-meta">
-                    <span style="color:${stColor};font-weight:700">${stLabel}</span>
+                    <span style="color:${stColor};font-weight:900">${stLabel}</span>
                     &bull; ${srcBadge}
                     &bull; <code>${esc(t.file)}</code>
                     ${t.commitHash ? `&bull; <code>${esc(t.commitHash)}</code>` : ""}
                   </div>
                 </div>
                 <div style="display:flex;gap:5px;flex-wrap:wrap">
-                  ${t.docUrl ? `<a class="btn" href="${esc(t.docUrl)}" target="_blank" style="padding:4px 8px;font-size:11px;border-color:#c084fc;color:#f5d0fe">📄 DOC</a>` : ""}
-                  ${t.status !== "done" ? `<button onclick="taskAction('${esc(t.id)}','prioritize')" style="padding:4px 8px;font-size:11px">▶ NEXT</button>` : ""}
-                  <button class="danger" onclick="taskAction('${esc(t.id)}','delete')" style="padding:4px 8px;font-size:11px">✕</button>
+                  ${t.docUrl ? `<a class="btn" href="${esc(t.docUrl)}" target="_blank" style="padding:4px 8px;font-size:0.76rem;border-color:#c084fc;color:#f5d0fe">📄 DOC</a>` : ""}
+                  ${t.status !== "done" ? `<button onclick="taskAction('${esc(t.id)}','prioritize')" style="padding:4px 8px;font-size:0.76rem">▶ NEXT</button>` : ""}
+                  <button class="danger" onclick="taskAction('${esc(t.id)}','delete')" style="padding:4px 8px;font-size:0.76rem">✕</button>
                 </div>
               </div>
-              ${t.notes ? `<div style="font-size:12px;color:#b8d7f0;margin-top:4px">${esc(t.notes)}</div>` : ""}
+              ${t.notes ? `<div style="font-size:0.88rem;color:#b8d7f0;margin-top:5px;line-height:1.45">${esc(t.notes)}</div>` : ""}
             </div>`;
           })
           .join("")
@@ -284,21 +516,21 @@ function renderChanges() {
                 <div>
                   <div class="change-title">🚀 #${p.number}: ${esc(p.title)}</div>
                   <div class="change-meta">
-                    <span style="color:${c};font-weight:700">${esc(String(p.status || "pending").toUpperCase())}</span>
+                    <span style="color:${c};font-weight:900">${esc(String(p.status || "pending").toUpperCase())}</span>
                     &bull; Consensus: Nova ✓ Orion ✓ Lyra ✓
                   </div>
                 </div>
-                ${p.docUrl ? `<a class="btn" href="${esc(p.docUrl)}" target="_blank" style="padding:4px 8px;font-size:11px;border-color:#c084fc;color:#f5d0fe">📄 PROPOSAL</a>` : ""}
+                ${p.docUrl ? `<a class="btn" href="${esc(p.docUrl)}" target="_blank" style="padding:4px 8px;font-size:0.76rem;border-color:#c084fc;color:#f5d0fe">📄 PROPOSAL</a>` : ""}
               </div>
             </div>`;
           })
           .join("")
-      : `<div class="change-card"><div class="change-meta">Nova, Orion &amp; Lyra are drafting Moonshot proposals in #MOONSHOT-LAB...</div></div>`;
+      : `<div class="change-card"><div class="change-meta">Nova, Orion &amp; Lyra are debating Moonshot proposals in #MOONSHOT-LAB...</div></div>`;
 
     els.changesScroll.innerHTML =
-      `<div style="font-size:11px;font-weight:700;letter-spacing:0.08em;color:#7dd3fc;margin-bottom:8px">CODER SQUAD TASK QUEUE</div>` +
+      `<div class="section-hdr" style="margin-top:0">CODER SQUAD TASK QUEUE</div>` +
       tasksHtml +
-      `<div style="font-size:11px;font-weight:700;letter-spacing:0.08em;color:#e879f9;margin:14px 0 8px">MOONSHOT PROPOSALS MENU</div>` +
+      `<div class="section-hdr" style="color:#e879f9">MOONSHOT PROPOSALS MENU</div>` +
       propsHtml;
     return;
   }
@@ -320,7 +552,7 @@ function renderChanges() {
           <div>
             <div class="change-title">#${c.cycleNumber}: ${esc(c.title)}</div>
             <div class="change-meta">
-              <span style="color:${badgeColor};font-weight:700">${isReverted ? "REVERTED" : "SHIPPED &amp; TESTED"}</span>
+              <span style="color:${badgeColor};font-weight:900">${isReverted ? "REVERTED" : "SHIPPED &amp; TESTED"}</span>
               &bull; <code>${esc(c.file)}</code>
               ${c.commitHash ? `&bull; <code>${esc(c.commitHash)}</code>` : ""}
               ${c.flattenedCount > 1 ? `&bull; Flattened ${c.flattenedCount}x` : ""}
@@ -330,12 +562,25 @@ function renderChanges() {
           </div>
           ${isReverted || !c.commitHash ? "" : `<button class="danger" onclick="revertChange('${esc(c.id)}')">⟲ REVERT</button>`}
         </div>
-        <div style="font-size:12px;color:#cde4f7;margin-bottom:8px">${esc(c.summary)}</div>
+        <div style="font-size:0.9rem;color:#cde4f7;margin-bottom:8px;line-height:1.5">${esc(c.summary)}</div>
         <pre class="diff">${formatDiffHtml(c.diff)}</pre>
       </div>`;
     })
     .join("");
 }
+
+window.awardSpotBonus = async (agentId, agentName) => {
+  try {
+    await api("/api/agents/rewards/bonus", "POST", {
+      agentId,
+      amount: 500,
+      reason: `Sean Spot Bonus for ${agentName}`,
+    });
+    await loadState();
+  } catch (err) {
+    alert(err.message);
+  }
+};
 
 window.taskAction = async (taskId, action) => {
   try {
@@ -410,7 +655,7 @@ function connectWs() {
         snapshot.activeAgent = msg.payload.activeAgent;
         if (msg.payload.agentWork) snapshot.agentWork = msg.payload.agentWork;
         renderAgents();
-      } else if (msg.event === "change" || msg.event === "status") {
+      } else if (msg.event === "change" || msg.event === "status" || msg.event === "moonshot_status") {
         loadState();
       }
     } catch {}
@@ -429,9 +674,8 @@ els.chatForm.onsubmit = async (e) => {
   els.chatInput.value = "";
   els.btnSend.disabled = true;
 
-  // Show Sean's message instantly in UI
   const tempId = `tmp-${Date.now()}`;
-  if (snapshot) {
+  if (snapshot && activeRoomTab !== "moonshot") {
     snapshot.messages = [
       ...(snapshot.messages || []),
       {

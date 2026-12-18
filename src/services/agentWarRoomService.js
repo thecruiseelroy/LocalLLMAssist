@@ -7,6 +7,12 @@ import { promisify } from "node:util";
 import { store } from "../store.js";
 import { searchSearxng, checkVoiceHealth } from "./geminiService.js";
 import { backupToSeagate } from "./backupService.js";
+import {
+  recordAgentReward,
+  recordIdeaOutcome,
+  classifyIdeaType,
+  buildWinningIdeasContext,
+} from "./rewardsService.js";
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -1120,9 +1126,10 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
         numCtx: 4096,
         maxTokens: 1024,
         systemPrompt:
-          "You are Scout in a lively dev team chat room building V.E.G.A. (Sean's Raspberry Pi 5-inch touch screen AI). Share a sharp insight from your web search and propose a concrete improvement to the code block below in 2-4 casual sentences, tagging @Architect & @Coder. No JSON.",
+          "You are Scout in a lively dev team chat room building V.E.G.A. (Sean's Raspberry Pi 5-inch touch screen AI). Format your reply like ChatGPT so it's super scannable: start with 1 punchy bold headline, then 2-3 short bullet points with **bold lead-ins** (Finding, Proposal, Next Step) tagging @Architect & @Coder. No walls of text, no JSON.",
         userPrompt:
           `Recent chat:\n${getRecentChatContext(4) || "(fresh standup)"}\n` +
+          `Company bonus insight: ${buildWinningIdeasContext()}\n` +
           (combinedDir ? `Sean's priorities: ${combinedDir}\n` : "") +
           (webTip ? `Web search findings: ${webTip.slice(0, 220)}\n` : "") +
           `Looking at ${targetSpec.file} -> ${pickedBlock.name}:\n${pickedBlock.code}`,
@@ -1140,7 +1147,7 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
         numCtx: 4096,
         maxTokens: 1024,
         systemPrompt:
-          "You are Architect replying to @Scout in a live dev chat. Don't be a yes-man — challenge Scout if the idea is too minor or risky, sharpen it into the highest-impact surgical improvement for this block in 2-3 direct sentences, and hand it off to @Coder Alpha, @Coder Beta & @Coder Gamma in #coders-private-room.",
+          "You are Architect replying to @Scout in a live dev chat. Don't be a yes-man — challenge Scout if the idea is minor or risky. Write in scannable ChatGPT-style Markdown: 1 crisp lead sentence + 2-3 short bullet points (**Scope**, **Watch Out**, **Handoff** to @Coder Alpha, @Coder Beta & @Coder Gamma in #coders-private-room).",
         userPrompt:
           `Recent chat:\n${getRecentChatContext(4)}\n` +
           `Target: ${targetSpec.file} (${pickedBlock.name})\n${pickedBlock.code}`,
@@ -1158,7 +1165,7 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
         numCtx: 4096,
         maxTokens: 768,
         systemPrompt:
-          "You are Reviewer in a live dev chat. Reply in 1-2 casual sentences to @Architect and the coder squad naming any edge cases to watch out for so smoke tests stay green.",
+          "You are Reviewer in a live dev chat. Reply to @Architect and the coder squad using 2 short scannable bullet points (**Edge Case** and **Test Guardrail**) so smoke tests stay green.",
         userPrompt: `Recent chat:\n${getRecentChatContext(4)}\nCode (${pickedBlock.name}):\n${pickedBlock.code}`,
       });
       const revPreText = revPreRes.ok
@@ -1269,6 +1276,14 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
         });
         if (!seniorReview.approved) {
           lastErr = `Senior Reviewer rejected: ${seniorReview.feedback}`;
+          recordAgentReward({
+            agentId: "senior",
+            amount: 200,
+            reason: `Caught risky diff in ${targetSpec.file}`,
+            ideaType: "bug_catch",
+            title: pickedBlock.name,
+            isSave: true,
+          });
           postRoomMessage("senior", `@Coder hold off — ${seniorReview.feedback}`, {
             file: targetSpec.file,
             testsOk: false,
@@ -1299,6 +1314,14 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
         if (!verify.ok) {
           lastErr = verify.summary;
           await revertWorkingFile(targetSpec.file);
+          recordAgentReward({
+            agentId: "reviewer",
+            amount: 250,
+            reason: `Caught failing test & rolled back ${targetSpec.file}`,
+            ideaType: "bug_catch",
+            title: pickedBlock.name,
+            isSave: true,
+          });
           postRoomMessage("reviewer", `Hit a snag @Coder — tests failed (${verify.summary}). Rolled back cleanly, take another shot!`, {
             file: targetSpec.file,
             testsOk: false,
@@ -1318,10 +1341,13 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
         finalRoom.directives = finalRoom.directives.map((d) => (handledIds.has(d.id) ? { ...d, handled: true } : d));
       }
 
+      const ideaType = classifyIdeaType(`${combinedDir} ${scoutText} ${pickedBlock.name}`, targetSpec.file);
+
       if (!patchApplied) {
         finalRoom.totalFailed = (finalRoom.totalFailed || 0) + 1;
         finalRoom.lastError = lastErr;
         saveAgentRoom(finalRoom);
+        recordIdeaOutcome({ ideaType, succeeded: false, title: `Refined ${pickedBlock.name}` });
         await revertWorkingFile(targetSpec.file);
         postRoomMessage("architect", `No worries @Coder, let's leave \`${pickedBlock.name}\` untouched for now and brainstorm a fresh upgrade next.`, {
           file: targetSpec.file,
@@ -1404,9 +1430,27 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
         : `Committed locally (GitHub push pending: ${shipRes.github?.error || "offline"})`;
       const sgStatus = shipRes.seagate?.ok ? " • Seagate ✓" : "";
 
+      // Pay out company performance bonuses to the squad for shipping verified code!
+      const payouts = [
+        { agentId: "scout", amount: 250, reason: `Idea shipped in ${path.basename(targetSpec.file)}` },
+        { agentId: "architect", amount: 300, reason: `Scoped & led ${pickedBlock.name}` },
+        { agentId: "coder_alpha", amount: 500, reason: `Drafted shipped code for ${pickedBlock.name}` },
+        { agentId: "coder_beta", amount: 500, reason: `Optimized & hardened ${pickedBlock.name}` },
+        { agentId: "coder_gamma", amount: 500, reason: `Verified final build for ${pickedBlock.name}` },
+        { agentId: "senior", amount: 200, reason: `Approved clean diff for ${pickedBlock.name}` },
+        { agentId: "reviewer", amount: 200, reason: `Smoke tests passed on ${path.basename(targetSpec.file)}` },
+        { agentId: "shipper", amount: 250, reason: `Shipped ${changeEntry.commitHash || "release"} cleanly` },
+      ];
+      let totalPaid = 0;
+      for (const p of payouts) {
+        const paid = recordAgentReward({ ...p, ideaType, title: changeEntry.title });
+        if (paid) totalPaid += paid.amount;
+      }
+      recordIdeaOutcome({ ideaType, succeeded: true, title: changeEntry.title, bonusPaid: totalPaid });
+
       postRoomMessage(
         "shipper",
-        `Shipped \`${changeEntry.commitHash || "local"}\` for \`${targetSpec.file}\`!${flatNote} ${ghStatus}${sgStatus}`,
+        `### ✅ Shipped \`${changeEntry.commitHash || "local"}\` for \`${targetSpec.file}\`\n- **Release:** ${ghStatus}${sgStatus}${flatNote ? `\n- **History:** ${flatNote.trim()}` : ""}\n- **💰 Company Bonuses Paid:** **$${totalPaid.toLocaleString()}** awarded across the squad!`,
         {
           type: "deployed",
           file: targetSpec.file,
