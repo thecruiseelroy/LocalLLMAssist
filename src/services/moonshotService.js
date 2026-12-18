@@ -117,7 +117,38 @@ function setMoonshotActivity(activeAgent, text) {
   broadcastRoomEvent("moonshot_phase", { activeAgent, agentWork: st.agentWork });
 }
 
-async function callMoonshotModel({ model = "qwen3.5:0.8b", systemPrompt, userPrompt, maxTokens = 700, keepAlive = "3m" }) {
+async function callMoonshotModel({ systemPrompt, userPrompt, maxTokens = 900 }) {
+  // Run Moonshot Lab truly in parallel via Gemini API (zero CPU/RAM conflict with Pi's local Ollama coders!)
+  const apiKey = String(process.env.GEMINI_API_KEY || process.env.SENIOR_GEMINI_API_KEY || "").trim();
+  if (apiKey) {
+    const models = [...new Set([process.env.SENIOR_REVIEWER_MODEL || "gemini-2.5-flash", "gemini-2.5-flash", "gemini-flash-latest"])];
+    for (const m of models) {
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const resp = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+            generationConfig: {
+              temperature: 0.75,
+              maxOutputTokens: maxTokens,
+              thinkingConfig: { thinkingBudget: 0 },
+            },
+          }),
+          signal: AbortSignal.timeout(25000),
+        });
+        if (resp.status === 404 || resp.status === 400) continue;
+        if (!resp.ok) break;
+        const data = await resp.json();
+        const text = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
+        if (text) return { ok: true, model: m, text };
+      } catch {}
+    }
+  }
+
+  // Fallback to local Ollama only if Gemini API is unavailable
   if (isUserVoicePriorityActive()) {
     return { ok: false, error: "Yielded to Sean's voice query" };
   }
@@ -128,10 +159,10 @@ async function callMoonshotModel({ model = "qwen3.5:0.8b", systemPrompt, userPro
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        model,
+        model: "qwen3.5:0.8b",
         stream: false,
         think: false,
-        keep_alive: keepAlive,
+        keep_alive: "3m",
         options: { temperature: 0.65, num_ctx: 2048, num_predict: maxTokens },
         messages: [
           { role: "system", content: systemPrompt },
@@ -143,7 +174,7 @@ async function callMoonshotModel({ model = "qwen3.5:0.8b", systemPrompt, userPro
     if (!resp.ok) return { ok: false, error: `Ollama HTTP ${resp.status}` };
     const data = await resp.json();
     const text = String(data?.message?.content || "").trim();
-    return text ? { ok: true, model, text } : { ok: false, error: "Empty response" };
+    return text ? { ok: true, model: "qwen3.5:0.8b", text } : { ok: false, error: "Empty response" };
   } catch (err) {
     return { ok: false, error: err.message };
   }
@@ -243,51 +274,58 @@ export async function runMoonshotCycle(trigger = "auto") {
       const sr = await searchSearxng(seed, searxngUrl);
       const webInspiration = (sr.snippets || []).slice(0, 2).join(" | ");
 
-      // 1. NOVA (Visionary) pitches a bold game-changing idea
+      // 1. NOVA (Visionary) pitches a genuinely original game-changing idea (NO hardcoded repeats!)
       setMoonshotActivity("nova", "Pitching a bold game-changing moonshot...");
+      const pastTitles = (st.proposals || []).map((p) => p.title);
       const novaRes = await callMoonshotModel({
-        model: "qwen3.5:0.8b",
-        maxTokens: 600,
+        maxTokens: 900,
         systemPrompt:
-          "You are Nova, the bold Visionary in V.E.G.A.'s private Moonshot Lab. Pitch ONE exciting, game-changing personal AI feature for Sean's Raspberry Pi 5 + 5-inch touchscreen + webcam + voice + Govee lights + TV. Strictly personal & fun (NO SEO/work). Write 2-3 energetic sentences tagging @Orion and @Lyra, and start with a short bold title.",
-        userPrompt: `Inspiration: ${seed}\nWeb spark: ${webInspiration || "Tony Stark home AI"}\nPast moonshots: ${(st.proposals || []).map((p) => p.title).slice(-4).join(", ") || "None yet"}`,
+          "You are Nova, the bold Visionary in V.E.G.A.'s private Moonshot Lab. Pitch ONE completely NEW, exciting, game-changing personal AI feature for Sean's Raspberry Pi 5 + 5-inch touchscreen + webcam + voice + Govee lights + TV. Strictly personal & fun (NO SEO/work, NEVER repeat any past moonshot). Start with a unique bold title like **Title Here** followed by 2-3 energetic sentences tagging @Orion and @Lyra.",
+        userPrompt: `Inspiration angle: ${seed}\nWeb spark: ${webInspiration || "Tony Stark home AI"}\nNEVER repeat these past titles: ${pastTitles.join(", ") || "None yet"}`,
       });
-      const novaText = novaRes.ok
-        ? novaRes.text
-        : `**Ambient Presence Autopilot** — Hey @Orion @Lyra, what if V.E.G.A. automatically greets Sean with dynamic glowing HUD moods, adjusts Govee lighting, and pre-loads his voice context the moment he walks into the room?`;
+      if (!novaRes.ok) {
+        setMoonshotActivity(null, "");
+        return { ok: false, skipped: true, reason: `Nova skipped: ${novaRes.error}` };
+      }
+      const novaText = novaRes.text;
       postMoonshotMessage("nova", novaText);
 
       // 2. ORION (Feasibility Lead) evaluates & refines for Pi 5
       setMoonshotActivity("orion", "Checking Pi 5 feasibility & architecture...");
       const orionRes = await callMoonshotModel({
-        model: "qwen3.5:0.8b",
-        maxTokens: 600,
+        maxTokens: 900,
         systemPrompt:
           "You are Orion, Pi 5 Systems Architect in #MOONSHOT-LAB. Reply to @Nova and @Lyra in 2-3 practical sentences explaining how we can actually build this cleanly on Raspberry Pi 5 (Node.js + local Qwen + existing Govee/TV/voice services) without heavy RAM usage, and say whether you agree!",
         userPrompt: `Nova pitched:\n${novaText}`,
       });
-      const orionText = orionRes.ok
-        ? orionRes.text
-        : `I'm in @Nova! We can build this cleanly on Pi 5 using our existing Node.js services and lightweight event hooks with zero extra RAM overhead. @Lyra, how should it feel on the 5-inch screen?`;
+      if (!orionRes.ok) {
+        setMoonshotActivity(null, "");
+        return { ok: false, skipped: true, reason: `Orion skipped: ${orionRes.error}` };
+      }
+      const orionText = orionRes.text;
       postMoonshotMessage("orion", orionText);
 
       // 3. LYRA (UX & Consensus Lead) checks consensus & finalizes proposal
       setMoonshotActivity("lyra", "Confirming unanimous consensus & drafting proposal...");
       const lyraRes = await callMoonshotModel({
-        model: "qwen3.5:0.8b",
-        maxTokens: 600,
+        maxTokens: 900,
         systemPrompt:
           "You are Lyra, UX & Consensus Lead in #MOONSHOT-LAB. Reply to @Nova and @Orion in 2-3 upbeat sentences confirming all 3 of you have UNANIMOUS CONSENSUS, describe how awesome it will feel on Sean's 5-inch touchscreen & voice, and say you're linking the proposal Doc now for the Coder Squad!",
         userPrompt: `Nova: ${novaText}\nOrion: ${orionText}`,
       });
-      const lyraText = lyraRes.ok
-        ? lyraRes.text
-        : `Unanimous consensus! @Nova @Orion I love this — crisp touch feedback + instant spoken voice cues will make V.E.G.A. feel alive. Publishing the proposal doc now and sending it to #coders-private-room for review!`;
+      if (!lyraRes.ok) {
+        setMoonshotActivity(null, "");
+        return { ok: false, skipped: true, reason: `Lyra skipped: ${lyraRes.error}` };
+      }
+      const lyraText = lyraRes.text;
       postMoonshotMessage("lyra", lyraText);
 
-      // Extract clean title from Nova's pitch
+      // Extract clean unique title from Nova's pitch
       const boldMatch = novaText.match(/\*\*([^*]{4,70})\*\*/);
-      const title = boldMatch ? boldMatch[1].trim() : `Moonshot Upgrade #${num}`;
+      let title = boldMatch ? boldMatch[1].trim() : `Moonshot Upgrade #${num}`;
+      if (pastTitles.some((t) => String(t).toLowerCase() === title.toLowerCase())) {
+        title = `${title} v${num}`;
+      }
       const proposalId = `moonshot-${num}-${Date.now()}`;
 
       const proposal = {
