@@ -9,10 +9,12 @@ import { searchSearxng, checkVoiceHealth } from "./geminiService.js";
 import { backupToSeagate } from "./backupService.js";
 import {
   recordAgentReward,
+  distributeCoopEqualBonus,
   recordIdeaOutcome,
   classifyIdeaType,
   buildWinningIdeasContext,
 } from "./rewardsService.js";
+import { runTeamBuildingEvent } from "./teamBuildingService.js";
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -243,7 +245,6 @@ export function loadAgentRoom() {
 }
 
 export function saveAgentRoom(room) {
-  ensureDataDir();
   const next = { ...room };
   if (Array.isArray(next.messages) && next.messages.length > 140) {
     next.messages = next.messages.slice(-140);
@@ -257,6 +258,8 @@ export function saveAgentRoom(room) {
   if (Array.isArray(next.directives) && next.directives.length > 20) {
     next.directives = next.directives.slice(-20);
   }
+  if (process.env.NODE_ENV === "test") return next;
+  ensureDataDir();
   const tmp = `${ROOM_FILE}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(next, null, 2), "utf8");
   fs.renameSync(tmp, ROOM_FILE);
@@ -1430,27 +1433,26 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
         : `Committed locally (GitHub push pending: ${shipRes.github?.error || "offline"})`;
       const sgStatus = shipRes.seagate?.ok ? " • Seagate ✓" : "";
 
-      // Pay out company performance bonuses to the squad for shipping verified code!
-      const payouts = [
-        { agentId: "scout", amount: 250, reason: `Idea shipped in ${path.basename(targetSpec.file)}` },
-        { agentId: "architect", amount: 300, reason: `Scoped & led ${pickedBlock.name}` },
-        { agentId: "coder_alpha", amount: 500, reason: `Drafted shipped code for ${pickedBlock.name}` },
-        { agentId: "coder_beta", amount: 500, reason: `Optimized & hardened ${pickedBlock.name}` },
-        { agentId: "coder_gamma", amount: 500, reason: `Verified final build for ${pickedBlock.name}` },
-        { agentId: "senior", amount: 200, reason: `Approved clean diff for ${pickedBlock.name}` },
-        { agentId: "reviewer", amount: 200, reason: `Smoke tests passed on ${path.basename(targetSpec.file)}` },
-        { agentId: "shipper", amount: 250, reason: `Shipped ${changeEntry.commitHash || "release"} cleanly` },
-      ];
-      let totalPaid = 0;
-      for (const p of payouts) {
-        const paid = recordAgentReward({ ...p, ideaType, title: changeEntry.title });
-        if (paid) totalPaid += paid.amount;
-      }
+      // Equitable Co-Op Profit Share: EVERY team member receives the EXACT SAME bonus when a task completes & ships!
+      // Plus automatic 5-Ship Milestone Co-Op Dividend (+$1,000 each) + Team Building celebration every 5 ships!
+      const coopRes = distributeCoopEqualBonus({
+        perAgentAmount: 350,
+        reason: `Auto-shipped ${changeEntry.commitHash || "release"} (${path.basename(targetSpec.file)})`,
+        ideaType,
+        title: changeEntry.title,
+        isShipEvent: true,
+        happinessBoost: 2,
+      });
+      const totalPaid = coopRes.totalPaid + coopRes.milestoneTotal;
       recordIdeaOutcome({ ideaType, succeeded: true, title: changeEntry.title, bonusPaid: totalPaid });
+
+      const milestoneLine = coopRes.milestoneHit
+        ? `\n- **🎉 5-SHIP MILESTONE (#${coopRes.shipNumber} Ships!):** **+$1,000 equal Co-Op dividend** to every single member (**$${coopRes.milestoneTotal.toLocaleString()}**)!`
+        : `\n- **🚢 Ship Progress:** **#${coopRes.shipNumber}** (next **$1,000/member** Co-Op dividend in **${Math.max(1, 5 - (coopRes.shipNumber % 5))}** ships)`;
 
       postRoomMessage(
         "shipper",
-        `### ✅ Shipped \`${changeEntry.commitHash || "local"}\` for \`${targetSpec.file}\`\n- **Release:** ${ghStatus}${sgStatus}${flatNote ? `\n- **History:** ${flatNote.trim()}` : ""}\n- **💰 Company Bonuses Paid:** **$${totalPaid.toLocaleString()}** awarded across the squad!`,
+        `### ✅ Auto-Shipped \`${changeEntry.commitHash || "local"}\` for \`${targetSpec.file}\`\n- **Release:** ${ghStatus}${sgStatus}${flatNote ? `\n- **History:** ${flatNote.trim()}` : ""}\n- **🤝 Equal Co-Op Task Bonus:** **+$${coopRes.perMember.toLocaleString()}** paid equally to all **${coopRes.memberCount}** team members (**$${coopRes.totalPaid.toLocaleString()}** total, Morale: **${coopRes.teamHappiness}%**)${milestoneLine}`,
         {
           type: "deployed",
           file: targetSpec.file,
@@ -1459,6 +1461,13 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
           testsOk: true,
         }
       );
+
+      if (coopRes.milestoneHit) {
+        // Celebrate every 5th ship with a saved Team Building exercise!
+        setTimeout(() => {
+          runTeamBuildingEvent(`5-ship-milestone-${coopRes.shipNumber}`).catch(() => {});
+        }, 1500);
+      }
 
       setAgentActivity("scout", "Picking the next app upgrade to brainstorm", "idle");
       broadcastEvent("change", changeEntry);

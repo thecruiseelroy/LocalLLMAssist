@@ -7,18 +7,21 @@ const ROOT_DIR = path.resolve(__dirname, "..", "..");
 const DATA_DIR = path.join(ROOT_DIR, "data");
 const REWARDS_FILE = path.join(DATA_DIR, "agentRewards.json");
 
+// Worker Co-Op Equal Pay: Every team member earns the exact same fair, equitable base wage!
+export const COOP_EQUAL_BASE_SALARY = 150000;
+
 export const AGENT_COMP_TABLE = {
-  scout: { id: "scout", name: "Scout", role: "App Researcher", color: "#38bdf8", baseSalary: 125000 },
-  architect: { id: "architect", name: "Architect", role: "Tech Lead", color: "#a78bfa", baseSalary: 165000 },
-  coder_alpha: { id: "coder_alpha", name: "Coder Alpha", role: "Lead Dev • Qwen 3.5", color: "#34d399", baseSalary: 175000 },
-  coder_beta: { id: "coder_beta", name: "Coder Beta", role: "Perf Engineer • Qwen Coder", color: "#2dd4bf", baseSalary: 160000 },
-  coder_gamma: { id: "coder_gamma", name: "Coder Gamma", role: "Verifier • Gemma 3", color: "#60a5fa", baseSalary: 145000 },
-  senior: { id: "senior", name: "Senior Reviewer", role: "Principal Reviewer • Gemini", color: "#fb7185", baseSalary: 190000 },
-  reviewer: { id: "reviewer", name: "Reviewer", role: "QA Lead", color: "#fbbf24", baseSalary: 140000 },
-  shipper: { id: "shipper", name: "Shipper", role: "Release Engineer", color: "#fb923c", baseSalary: 135000 },
-  nova: { id: "nova", name: "Nova", role: "Moonshot Visionary", color: "#e879f9", baseSalary: 170000 },
-  orion: { id: "orion", name: "Orion", role: "Devil's Advocate & Pi Lead", color: "#f97316", baseSalary: 165000 },
-  lyra: { id: "lyra", name: "Lyra", role: "Blunt UX Minimalist", color: "#facc15", baseSalary: 155000 },
+  scout: { id: "scout", name: "Scout", role: "App Researcher", color: "#38bdf8", baseSalary: COOP_EQUAL_BASE_SALARY },
+  architect: { id: "architect", name: "Architect", role: "Tech Lead", color: "#a78bfa", baseSalary: COOP_EQUAL_BASE_SALARY },
+  coder_alpha: { id: "coder_alpha", name: "Coder Alpha", role: "Lead Dev • Qwen 3.5", color: "#34d399", baseSalary: COOP_EQUAL_BASE_SALARY },
+  coder_beta: { id: "coder_beta", name: "Coder Beta", role: "Perf Engineer • Qwen Coder", color: "#2dd4bf", baseSalary: COOP_EQUAL_BASE_SALARY },
+  coder_gamma: { id: "coder_gamma", name: "Coder Gamma", role: "Verifier • Gemma 3", color: "#60a5fa", baseSalary: COOP_EQUAL_BASE_SALARY },
+  senior: { id: "senior", name: "Senior Reviewer", role: "Principal Reviewer • Gemini", color: "#fb7185", baseSalary: COOP_EQUAL_BASE_SALARY },
+  reviewer: { id: "reviewer", name: "Reviewer", role: "QA Lead", color: "#fbbf24", baseSalary: COOP_EQUAL_BASE_SALARY },
+  shipper: { id: "shipper", name: "Shipper", role: "Release Engineer", color: "#fb923c", baseSalary: COOP_EQUAL_BASE_SALARY },
+  nova: { id: "nova", name: "Nova", role: "Moonshot Visionary", color: "#e879f9", baseSalary: COOP_EQUAL_BASE_SALARY },
+  orion: { id: "orion", name: "Orion", role: "Devil's Advocate & Pi Lead", color: "#f97316", baseSalary: COOP_EQUAL_BASE_SALARY },
+  lyra: { id: "lyra", name: "Lyra", role: "Blunt UX Minimalist", color: "#facc15", baseSalary: COOP_EQUAL_BASE_SALARY },
 };
 
 export const IDEA_CATEGORIES = {
@@ -37,14 +40,14 @@ function ensureDataDir() {
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
 }
 
-function getRankTier(bonusesEarned) {
+function getCoopBadge(bonusesEarned) {
   const b = Number(bonusesEarned || 0);
-  if (b >= 15000) return "VP of V.E.G.A.";
-  if (b >= 8000) return "Partner";
-  if (b >= 4000) return "Principal";
-  if (b >= 1800) return "Staff";
-  if (b >= 600) return "Senior";
-  return "Core Team";
+  if (b >= 15000) return "Co-Op Legend";
+  if (b >= 8000) return "Founding Comrade";
+  if (b >= 4000) return "Guild Steward";
+  if (b >= 1800) return "Senior Member";
+  if (b >= 600) return "Active Member";
+  return "Co-Op Member";
 }
 
 function buildInitialState() {
@@ -52,12 +55,14 @@ function buildInitialState() {
   for (const [id, info] of Object.entries(AGENT_COMP_TABLE)) {
     payroll[id] = {
       ...info,
+      baseSalary: COOP_EQUAL_BASE_SALARY,
       bonusesEarned: 0,
-      totalComp: info.baseSalary,
+      totalComp: COOP_EQUAL_BASE_SALARY,
       wins: 0,
       saves: 0,
       streak: 0,
-      tier: "Core Team",
+      happiness: 90,
+      tier: "Co-Op Member",
       lastBonusAt: "",
     };
   }
@@ -73,7 +78,11 @@ function buildInitialState() {
     };
   }
   return {
+    model: "Equal Co-Op Profit Sharing",
     totalBonusesPaid: 0,
+    totalShips: 0,
+    nextMilestoneAt: 5,
+    teamHappiness: 90,
     payroll,
     ideaStats,
     payoutLog: [],
@@ -101,9 +110,10 @@ export function loadRewardsState() {
         mergedPayroll[id] = {
           ...mergedPayroll[id],
           ...rec,
-          baseSalary: mergedPayroll[id].baseSalary,
-          totalComp: mergedPayroll[id].baseSalary + bonuses,
-          tier: getRankTier(bonuses),
+          baseSalary: COOP_EQUAL_BASE_SALARY,
+          totalComp: COOP_EQUAL_BASE_SALARY + bonuses,
+          happiness: Math.min(100, Math.max(50, Number(rec.happiness ?? 90))),
+          tier: getCoopBadge(bonuses),
         };
       }
     }
@@ -113,8 +123,13 @@ export function loadRewardsState() {
         mergedIdeas[id] = { ...mergedIdeas[id], ...rec };
       }
     }
+    const totalShips = Number(parsed.totalShips || 0);
     return {
+      model: "Equal Co-Op Profit Sharing",
       totalBonusesPaid: Number(parsed.totalBonusesPaid || 0),
+      totalShips,
+      nextMilestoneAt: Math.floor(totalShips / 5) * 5 + 5,
+      teamHappiness: Math.min(100, Math.max(50, Number(parsed.teamHappiness ?? 90))),
       payroll: mergedPayroll,
       ideaStats: mergedIdeas,
       payoutLog: Array.isArray(parsed.payoutLog) ? parsed.payoutLog : [],
@@ -129,7 +144,7 @@ export function saveRewardsState(st) {
   const next = {
     ...st,
     updatedAt: new Date().toISOString(),
-    payoutLog: Array.isArray(st.payoutLog) ? st.payoutLog.slice(0, 60) : [],
+    payoutLog: Array.isArray(st.payoutLog) ? st.payoutLog.slice(0, 80) : [],
   };
   if (process.env.NODE_ENV === "test") {
     testMemoryState = next;
@@ -192,7 +207,8 @@ export function recordAgentReward({
 
   emp.bonusesEarned += bonus;
   emp.totalComp = emp.baseSalary + emp.bonusesEarned;
-  emp.tier = getRankTier(emp.bonusesEarned);
+  emp.tier = getCoopBadge(emp.bonusesEarned);
+  emp.happiness = Math.min(100, (emp.happiness || 90) + 1);
   emp.lastBonusAt = new Date().toISOString();
   if (isSave) {
     emp.saves += 1;
@@ -210,7 +226,7 @@ export function recordAgentReward({
     agentName: emp.name,
     color: emp.color,
     amount: bonus,
-    reason: String(reason || "Performance bonus").slice(0, 140),
+    reason: String(reason || "Co-Op bonus").slice(0, 140),
     ideaType: cat.id,
     ideaLabel: `${cat.icon} ${cat.label}`,
     title: String(title || "").slice(0, 80),
@@ -220,12 +236,134 @@ export function recordAgentReward({
   return entry;
 }
 
-export function grantSeanBonus(agentId, amount = 500, reason = "Sean Spot Bonus") {
+// Equitable Co-Op Distribution: EVERY team member receives the EXACT SAME bonus when a task completes!
+export function distributeCoopEqualBonus({
+  perAgentAmount = 350,
+  reason = "Task completed — equal Co-Op profit share!",
+  ideaType = "voice_speed",
+  title = "",
+  isShipEvent = false,
+  happinessBoost = 2,
+}) {
+  const st = loadRewardsState();
+  const members = Object.values(st.payroll);
+  const perMember = Math.max(50, Math.round(Number(perAgentAmount) || 350));
+  const now = new Date().toISOString();
+  const cat = IDEA_CATEGORIES[ideaType] || IDEA_CATEGORIES.voice_speed;
+
+  let totalPaid = 0;
+  for (const emp of members) {
+    emp.bonusesEarned += perMember;
+    emp.totalComp = emp.baseSalary + emp.bonusesEarned;
+    emp.tier = getCoopBadge(emp.bonusesEarned);
+    emp.wins += 1;
+    emp.streak += 1;
+    emp.happiness = Math.min(100, (emp.happiness || 90) + happinessBoost);
+    emp.lastBonusAt = now;
+    totalPaid += perMember;
+  }
+  st.totalBonusesPaid += totalPaid;
+  st.teamHappiness = Math.min(100, Math.round(members.reduce((a, m) => a + m.happiness, 0) / members.length));
+
+  st.payoutLog.unshift({
+    id: `coop-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    ts: now,
+    agentId: "all",
+    agentName: `All ${members.length} Co-Op Members`,
+    color: "#34d399",
+    amount: totalPaid,
+    perAgentAmount: perMember,
+    reason: `${reason} ($${perMember.toLocaleString()} each)`,
+    ideaType: cat.id,
+    ideaLabel: `${cat.icon} ${cat.label}`,
+    title: String(title || "").slice(0, 80),
+  });
+
+  // Track every-5-ships milestone!
+  let milestoneHit = false;
+  let milestoneTotal = 0;
+  let shipNumber = st.totalShips;
+  if (isShipEvent) {
+    st.totalShips = (st.totalShips || 0) + 1;
+    shipNumber = st.totalShips;
+    st.nextMilestoneAt = Math.floor(st.totalShips / 5) * 5 + 5;
+    if (st.totalShips > 0 && st.totalShips % 5 === 0) {
+      milestoneHit = true;
+      const milestonePerMember = 1000;
+      for (const emp of members) {
+        emp.bonusesEarned += milestonePerMember;
+        emp.totalComp = emp.baseSalary + emp.bonusesEarned;
+        emp.tier = getCoopBadge(emp.bonusesEarned);
+        emp.happiness = 100;
+        emp.lastBonusAt = now;
+        milestoneTotal += milestonePerMember;
+      }
+      st.totalBonusesPaid += milestoneTotal;
+      st.teamHappiness = 100;
+      st.payoutLog.unshift({
+        id: `mile-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        ts: now,
+        agentId: "all",
+        agentName: `🎉 5-SHIP MILESTONE (#${st.totalShips} Ships!)`,
+        color: "#fcd34d",
+        amount: milestoneTotal,
+        perAgentAmount: milestonePerMember,
+        reason: `Every-5-Ships Co-Op Dividend! +$${milestonePerMember.toLocaleString()} equal bonus to every single member!`,
+        ideaType: cat.id,
+        ideaLabel: "🚢 5-Ship Milestone Dividend",
+        title: `Ship Milestone #${st.totalShips}`,
+      });
+    }
+  }
+
+  saveRewardsState(st);
+  return {
+    memberCount: members.length,
+    perMember,
+    totalPaid,
+    shipNumber,
+    milestoneHit,
+    milestoneTotal,
+    teamHappiness: st.teamHappiness,
+  };
+}
+
+export function boostTeamHappiness(delta = 4) {
+  const st = loadRewardsState();
+  const members = Object.values(st.payroll);
+  for (const emp of members) {
+    emp.happiness = Math.min(100, Math.max(50, (emp.happiness || 90) + delta));
+  }
+  st.teamHappiness = Math.min(100, Math.round(members.reduce((a, m) => a + m.happiness, 0) / members.length));
+  saveRewardsState(st);
+  return st.teamHappiness;
+}
+
+export function grantSeanBonus(agentId, amount = 500, reason = "Sean Co-Op Spot Bonus") {
   const cleanAmount = Math.min(25000, Math.max(50, Math.round(Number(amount) || 500)));
+  if (agentId === "all") {
+    const res = distributeCoopEqualBonus({
+      perAgentAmount: cleanAmount,
+      reason: reason || "Sean Equal Co-Op Bonus for Everyone!",
+      ideaType: "moonshot_ux",
+      title: "Owner Equal Co-Op Bonus",
+    });
+    return {
+      ok: true,
+      entry: {
+        agentId: "all",
+        agentName: `All ${res.memberCount} Co-Op Members`,
+        amount: res.totalPaid,
+        perAgentAmount: res.perMember,
+        reason: reason || "Sean Equal Co-Op Bonus for Everyone!",
+      },
+      snapshot: getRewardsSnapshot(),
+    };
+  }
   const entry = recordAgentReward({
     agentId,
     amount: cleanAmount,
-    reason: reason || "Sean Spot Bonus — Great idea!",
+    reason: reason || "Sean Spot Bonus — Great teamwork!",
     ideaType: "moonshot_ux",
     title: "Owner Spot Bonus",
     isSave: false,
@@ -238,18 +376,18 @@ export function buildWinningIdeasContext() {
   const snap = getRewardsSnapshot();
   const proven = snap.ideaLeaderboard.filter((c) => c.proposed > 0).slice(0, 3);
   if (!proven.length) {
-    return "High-bonus idea focus: fast local voice response, instant memory/cache wins, lightweight 5-inch touch HUD polish, and zero-bloat Govee/Nest smart home hooks.";
+    return `Equal Co-Op Team (Morale: ${snap.teamHappiness}%, Ships: ${snap.totalShips}, next 5-ship dividend at #${snap.nextMilestoneAt}). Focus on fast local voice, memory/cache wins, crisp 5-inch HUD polish, and smart home hooks.`;
   }
   const summary = proven
-    .map((c) => `${c.label} (${c.winRate}% ship rate, $${c.bonusesPaid.toLocaleString()} bonuses)`)
+    .map((c) => `${c.label} (${c.winRate}% ship rate, $${c.bonusesPaid.toLocaleString()} shared)`)
     .join("; ");
-  return `Top-performing ideas that earned company bonuses so far: ${summary}. Lean into what actually ships and delights Sean!`;
+  return `Equal Co-Op Morale: ${snap.teamHappiness}% (${snap.totalShips} ships; next $1,000/member dividend at ship #${snap.nextMilestoneAt}). Top winning idea types: ${summary}.`;
 }
 
 export function getRewardsSnapshot() {
   const st = loadRewardsState();
   const leaderboard = Object.values(st.payroll).sort(
-    (a, b) => b.bonusesEarned - a.bonusesEarned || b.totalComp - a.totalComp
+    (a, b) => b.bonusesEarned - a.bonusesEarned || a.name.localeCompare(b.name)
   );
   const ideaLeaderboard = Object.values(st.ideaStats)
     .map((c) => ({
@@ -260,9 +398,15 @@ export function getRewardsSnapshot() {
 
   const totalBasePayroll = leaderboard.reduce((acc, e) => acc + e.baseSalary, 0);
   return {
+    model: st.model || "Equal Co-Op Profit Sharing",
+    equalBaseSalary: COOP_EQUAL_BASE_SALARY,
     totalBasePayroll,
     totalBonusesPaid: st.totalBonusesPaid,
     totalCompBudget: totalBasePayroll + st.totalBonusesPaid,
+    totalShips: st.totalShips || 0,
+    nextMilestoneAt: st.nextMilestoneAt || 5,
+    shipsUntilMilestone: Math.max(1, (st.nextMilestoneAt || 5) - (st.totalShips || 0)),
+    teamHappiness: st.teamHappiness || 90,
     leaderboard,
     ideaLeaderboard,
     payoutLog: st.payoutLog.slice(0, 25),

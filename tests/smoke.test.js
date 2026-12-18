@@ -289,22 +289,32 @@ try {
   assert.deepEqual(parseShipperDirective("push to github"), { mode: "push" });
   assert.equal(parseShipperDirective("make the neon glow brighter"), null);
 
-  // 15. Company wage-style rewards & bonus system
+  // 15. Equal Co-Op wage/bonus system & Team Building random events
   const bonusRes = await fetch(`${base}/api/agents/rewards/bonus`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ agentId: "orion", amount: 500, reason: "Smoke test bonus" }),
+    body: JSON.stringify({ agentId: "all", amount: 500, reason: "Smoke test equal Co-Op bonus" }),
   });
   assert.equal(bonusRes.status, 200);
   const bonusBody = await bonusRes.json();
   assert.equal(bonusBody.ok, true);
-  assert.equal(bonusBody.entry.agentId, "orion");
-  assert.equal(bonusBody.entry.amount, 500);
+  assert.equal(bonusBody.entry.agentId, "all");
+  assert.equal(bonusBody.entry.perAgentAmount, 500);
+  const tbRes = await fetch(`${base}/api/agents/team-building/run`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({}),
+  });
+  assert.equal(tbRes.status, 200);
+  const tbBody = await tbRes.json();
+  assert.equal(tbBody.ok, true);
+  assert.ok(tbBody.event?.title);
   const stateWithRewardsRes = await fetch(`${base}/api/agents/state`);
   assert.equal(stateWithRewardsRes.status, 200);
   const stateWithRewards = await stateWithRewardsRes.json();
+  assert.equal(stateWithRewards.rewards.equalBaseSalary, 150000);
   assert.ok(stateWithRewards.rewards.totalBonusesPaid >= 500);
-  assert.ok(Array.isArray(stateWithRewards.rewards.ideaLeaderboard));
+  assert.ok(stateWithRewards.teamBuilding.totalEvents >= 1);
 
   console.log("ALL_SMOKE_TESTS_PASSED");
 } finally {

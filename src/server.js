@@ -55,6 +55,7 @@ import {
   runMoonshotCycle,
 } from "./services/moonshotService.js";
 import { getRewardsSnapshot, grantSeanBonus } from "./services/rewardsService.js";
+import { getTeamBuildingSnapshot, runTeamBuildingEvent } from "./services/teamBuildingService.js";
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -247,6 +248,7 @@ export function createServer() {
           ...getWarRoomSnapshot(),
           moonshot: getMoonshotSnapshot(),
           rewards: getRewardsSnapshot(),
+          teamBuilding: getTeamBuildingSnapshot(),
           scheduleMode: getScheduleMode(),
           tunnelUrl: getPublicTunnelUrl(),
           recentCommits,
@@ -291,16 +293,20 @@ export function createServer() {
       }
       if (req.method === "POST" && pathname === "/api/agents/rewards/bonus") {
         const body = await readJsonBody(req);
-        const result = grantSeanBonus(body.agentId, body.amount || 500, body.reason || "Sean Spot Bonus");
+        const result = grantSeanBonus(body.agentId, body.amount || 500, body.reason || "Sean Co-Op Spot Bonus");
         if (result.ok) {
           postRoomMessage(
             "sean",
-            `💰 **Spot Bonus Awarded!** Gave **${result.entry.agentName}** a **+$${result.entry.amount.toLocaleString()}** bonus — _${result.entry.reason}_`,
+            `🤝 **Co-Op Bonus Awarded!** Gave **${result.entry.agentName}** **+$${result.entry.amount.toLocaleString()}** — _${result.entry.reason}_`,
             { type: "deployed" }
           );
           broadcastRoomEvent("status", { ...getWarRoomSnapshot(), rewards: result.snapshot });
         }
         return sendJson(res, result.ok ? 200 : 400, result);
+      }
+      if (req.method === "POST" && pathname === "/api/agents/team-building/run") {
+        const result = await runTeamBuildingEvent("manual-ui");
+        return sendJson(res, 200, result);
       }
       if (req.method === "POST" && pathname === "/api/agents/ship") {
         const body = await readJsonBody(req);

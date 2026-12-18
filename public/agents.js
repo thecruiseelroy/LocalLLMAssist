@@ -31,6 +31,7 @@ const btnHeaderCoders = document.getElementById("btnHeaderCoders");
 const btnHeaderMoonshot = document.getElementById("btnHeaderMoonshot");
 const btnHeaderTasks = document.getElementById("btnHeaderTasks");
 const btnHeaderPayroll = document.getElementById("btnHeaderPayroll");
+const btnTeamBuilding = document.getElementById("btnTeamBuilding");
 const tabRightTasks = document.getElementById("tabRightTasks");
 const tabRightPayroll = document.getElementById("tabRightPayroll");
 const tabRightDiffs = document.getElementById("tabRightDiffs");
@@ -379,10 +380,32 @@ function renderMessages() {
 
 function renderPayrollPanel() {
   const r = snapshot?.rewards;
+  const tb = snapshot?.teamBuilding;
   if (!r) {
-    els.changesScroll.innerHTML = `<div class="change-card"><div class="change-meta">Loading company payroll &amp; bonus ledger...</div></div>`;
+    els.changesScroll.innerHTML = `<div class="change-card"><div class="change-meta">Loading Co-Op payroll &amp; morale ledger...</div></div>`;
     return;
   }
+
+  const shipProgress = (r.totalShips || 0) % 5;
+  const shipPct = Math.round((shipProgress / 5) * 100);
+
+  const tbHtml = (tb?.events || []).length
+    ? tb.events
+        .slice(0, 6)
+        .map((ev) => {
+          const ts = ev.ts ? new Date(ev.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+          const names = (ev.participants || []).map((p) => p.name).join(", ");
+          return `<div class="idea-row" style="border-color:#5b2b6e">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+              <span style="font-weight:900;font-size:0.9rem;color:#f5d0fe">${esc(ev.icon)} ${esc(ev.title)}</span>
+              <span style="font-size:0.74rem;color:#8cb0ce">${esc(ts)}</span>
+            </div>
+            <div style="font-size:0.78rem;color:#9ec5e6;margin-top:3px">Squad: ${esc(names)} &bull; <span style="color:#34d399;font-weight:900">+${ev.moraleBoost || 4}% morale</span></div>
+            <div style="font-size:0.84rem;color:#eaf4fc;margin-top:5px;line-height:1.45">${esc(ev.takeaway)}</div>
+          </div>`;
+        })
+        .join("")
+    : `<div class="change-card"><div class="change-meta">No random team-building events yet — click <strong>🎉 TEAM BUILDING</strong> above or wait for the next spontaneous Co-Op hangout!</div></div>`;
 
   const ideasHtml = (r.ideaLeaderboard || [])
     .map((c) => {
@@ -394,7 +417,7 @@ function renderPayrollPanel() {
         </div>
         <div style="display:flex;justify-content:space-between;font-size:0.78rem;color:#8cb0ce;margin-top:3px">
           <span>${c.succeeded} shipped / ${c.proposed} pitched</span>
-          <span style="color:#fcd34d;font-weight:700">${formatMoney(c.bonusesPaid)} paid</span>
+          <span style="color:#fcd34d;font-weight:700">${formatMoney(c.bonusesPaid)} shared</span>
         </div>
         <div class="idea-bar-wrap"><div class="idea-bar-fill" style="width:${Math.max(4, pct)}%"></div></div>
       </div>`;
@@ -402,18 +425,18 @@ function renderPayrollPanel() {
     .join("");
 
   const empHtml = (r.leaderboard || [])
-    .map((e, idx) => {
-      const medal = idx === 0 && e.bonusesEarned > 0 ? "🏆 " : idx === 1 && e.bonusesEarned > 0 ? "🥈 " : idx === 2 && e.bonusesEarned > 0 ? "🥉 " : "";
+    .map((e) => {
       return `<div class="pay-row">
         <div style="min-width:0">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-            <span style="font-weight:900;font-size:0.96rem;color:${esc(e.color)}">${medal}${esc(e.name)}</span>
+            <span style="font-weight:900;font-size:0.96rem;color:${esc(e.color)}">${esc(e.name)}</span>
             <span class="tier-pill">${esc(e.tier)}</span>
+            <span style="font-size:0.74rem;color:#34d399;font-weight:900">😊 ${e.happiness || 90}%</span>
           </div>
           <div style="font-size:0.78rem;color:#8cb0ce;margin-top:2px">${esc(e.role)} &bull; ${e.wins} wins &bull; ${e.saves} saves</div>
           <div style="font-size:0.84rem;margin-top:4px">
-            <span style="color:#9ec5e6">Base ${formatCompactMoney(e.baseSalary)}</span>
-            <span style="color:#34d399;font-weight:900"> + ${formatMoney(e.bonusesEarned)} bonus</span>
+            <span style="color:#9ec5e6">Equal Base ${formatCompactMoney(e.baseSalary)}</span>
+            <span style="color:#34d399;font-weight:900"> + ${formatMoney(e.bonusesEarned)}</span>
             <span style="color:#fcd34d;font-weight:900"> = ${formatCompactMoney(e.totalComp)}/yr</span>
           </div>
         </div>
@@ -437,24 +460,37 @@ function renderPayrollPanel() {
           </div>`;
         })
         .join("")
-    : `<div class="change-card"><div class="change-meta">No bonuses paid out yet — agents earn automatic bonuses whenever code ships, Moonshots pass consensus, or Orion/Reviewer catches a bug!</div></div>`;
+    : `<div class="change-card"><div class="change-meta">Equal Co-Op bonuses pay out automatically on every shipped update + a <strong>$1,000/member dividend every 5 ships</strong>!</div></div>`;
 
   els.changesScroll.innerHTML = `
     <div class="payroll-summary">
       <div class="stat-box">
-        <div class="stat-label">Bonuses Paid</div>
-        <div class="stat-val" style="color:#34d399">${formatMoney(r.totalBonusesPaid)}</div>
+        <div class="stat-label">Co-Op Morale</div>
+        <div class="stat-val" style="color:#34d399">😊 ${r.teamHappiness || 90}%</div>
       </div>
       <div class="stat-box">
-        <div class="stat-label">Annual Comp Budget</div>
-        <div class="stat-val">${formatCompactMoney(r.totalCompBudget)}</div>
+        <div class="stat-label">Bonuses Shared</div>
+        <div class="stat-val">${formatMoney(r.totalBonusesPaid)}</div>
       </div>
     </div>
+    <div class="idea-row" style="border-color:#0e6288;margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <span style="font-weight:900;font-size:0.9rem;color:#7dd3fc">🚢 5-Ship Milestone Dividend</span>
+        <span style="font-size:0.82rem;font-weight:900;color:#fcd34d">${r.totalShips || 0} ships (${r.shipsUntilMilestone || 5} to +$1k each!)</span>
+      </div>
+      <div class="idea-bar-wrap"><div class="idea-bar-fill" style="width:${Math.max(6, shipPct)}%"></div></div>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+        <button class="gold" onclick="awardSpotBonus('all','Everyone')" style="flex:1">🤝 +$500 EQUAL BONUS TO ALL</button>
+        <button onclick="triggerTeamBuilding()" style="flex:1;border-color:#f472b6;color:#fbcfe8">🎉 TEAM BUILDING</button>
+      </div>
+    </div>
+    <div class="section-hdr" style="color:#f5d0fe">🎉 SAVED TEAM BUILDING EVENTS (${tb?.totalEvents || 0})</div>
+    ${tbHtml}
     <div class="section-hdr">💡 WHAT IDEAS ACTUALLY WORK</div>
     ${ideasHtml}
-    <div class="section-hdr">🏢 COMPANY WAGE &amp; BONUS LEADERBOARD</div>
+    <div class="section-hdr">🤝 EQUAL CO-OP WAGE ROSTER ($150k EQUAL BASE)</div>
     ${empHtml}
-    <div class="section-hdr">🧾 RECENT BONUS PAYOUTS</div>
+    <div class="section-hdr">🧾 RECENT CO-OP PAYOUTS</div>
     ${logHtml}
   `;
 }
@@ -568,6 +604,26 @@ function renderChanges() {
     })
     .join("");
 }
+
+window.triggerTeamBuilding = async () => {
+  if (btnTeamBuilding) {
+    btnTeamBuilding.disabled = true;
+    btnTeamBuilding.textContent = "🎉 HANGING OUT...";
+  }
+  try {
+    await api("/api/agents/team-building/run", "POST", {});
+    setRightTab("payroll");
+    await loadState();
+  } catch (err) {
+    alert(err.message);
+  } finally {
+    if (btnTeamBuilding) {
+      btnTeamBuilding.disabled = false;
+      btnTeamBuilding.textContent = "🎉 TEAM BUILDING";
+    }
+  }
+};
+btnTeamBuilding?.addEventListener("click", () => window.triggerTeamBuilding());
 
 window.awardSpotBonus = async (agentId, agentName) => {
   try {

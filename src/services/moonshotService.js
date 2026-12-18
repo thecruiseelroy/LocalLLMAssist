@@ -7,6 +7,7 @@ import { searchSearxng, checkVoiceHealth } from "./geminiService.js";
 import { createGoogleDoc } from "./googleService.js";
 import {
   recordAgentReward,
+  distributeCoopEqualBonus,
   recordIdeaOutcome,
   classifyIdeaType,
   buildWinningIdeasContext,
@@ -601,20 +602,15 @@ export async function runMoonshotCycle(trigger = "auto") {
       saveMoonshotState(finalSt);
 
       if (approved) {
-        const moonPayouts = [
-          { agentId: "nova", amount: 1000, reason: `Moonshot #${num} approved: ${title}` },
-          { agentId: "orion", amount: 600, reason: `Hardened Moonshot #${num} for Pi 5` },
-          { agentId: "lyra", amount: 600, reason: `Nailed 5-inch UX & consensus on #${num}` },
-          { agentId: "coder_alpha", amount: 350, reason: `Reviewed & queued Moonshot #${num}` },
-          { agentId: "coder_beta", amount: 350, reason: `Validated Pi 5 feasibility on #${num}` },
-          { agentId: "coder_gamma", amount: 350, reason: `Signed off Moonshot #${num} backlog` },
-        ];
-        let moonTotal = 0;
-        for (const p of moonPayouts) {
-          const paid = recordAgentReward({ ...p, ideaType, title });
-          if (paid) moonTotal += paid.amount;
-        }
-        recordIdeaOutcome({ ideaType, succeeded: true, title, bonusPaid: moonTotal });
+        const moonCoop = distributeCoopEqualBonus({
+          perAgentAmount: 400,
+          reason: `Moonshot #${num} approved: ${title}`,
+          ideaType,
+          title,
+          isShipEvent: false,
+          happinessBoost: 3,
+        });
+        recordIdeaOutcome({ ideaType, succeeded: true, title, bonusPaid: moonCoop.totalPaid });
 
         createCoderTask({
           title: `Moonshot #${num}: ${title}`,

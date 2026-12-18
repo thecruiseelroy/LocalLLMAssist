@@ -23,6 +23,7 @@ import {
   startLiveWarRoomLoop,
 } from "./agentWarRoomService.js";
 import { startMoonshotLabLoop } from "./moonshotService.js";
+import { startTeamBuildingRandomLoop } from "./teamBuildingService.js";
 import { getPublicTunnelUrl } from "./authService.js";
 
 const execFileAsync = promisify(execFile);
@@ -1194,6 +1195,7 @@ export function startEvolverLoops() {
   if (process.env.NODE_ENV === "test") return;
   startLiveWarRoomLoop();
   startMoonshotLabLoop();
+  startTeamBuildingRandomLoop();
   const cycleMs = Number(process.env.EVOLVER_INTERVAL_MS) || LOOP_POLL_MS;
   const pollMs = Number(process.env.MAIL_POLL_INTERVAL_MS) || DEFAULT_MAIL_POLL_MS;
   if (!cycleTimer) {
