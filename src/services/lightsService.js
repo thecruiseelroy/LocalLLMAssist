@@ -159,7 +159,7 @@ export function resolveColorOrMode(input) {
 function sendUdpJson(ip, payloadObj, error = true) {
   return new Promise((resolve) => {
     if (!ip) return resolve(false);
-    const sock = dgram.createSocket("udp4");
+    const sock = socket.createSocket("udp4");
     const buf = Buffer.from(JSON.stringify(payloadObj));
     sock.send(buf, 0, buf.length, PORT_CONTROL, ip, (err) => {
       try {
