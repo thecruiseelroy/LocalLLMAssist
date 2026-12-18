@@ -43,12 +43,30 @@ export function normalizeFactKey(query) {
 
 export function classifyFactTtlMs(query) {
   const lower = String(query || "").toLowerCase();
-  if (/\b(stock|share|price|bitcoin|btc|ethereum|crypto|exchange rate|weather|forecast|temperature|right now|live score|score)\b/.test(lower)) {
+  const keywords = new Set([
+    "bitcoin", "stock", "price", "ethereum", "crypto", "exchange rate", "weather", "forecast", "temperature", "right now", "live score", "score"
+  ]);
+
+  if (keywords.has(lower)) {
     return 10 * 60 * 1000; // 10 minutes
   }
-  if (/\b(news|headlines|latest|happening|events|today|yesterday|won|winner|recent|recently)\b/.test(lower)) {
+
+  keywords.add("news");
+  keywords.add("headlines");
+  keywords.add("latest");
+  keywords.add("happening");
+  keywords.add("events");
+  keywords.add("today");
+  keywords.add("yesterday");
+  keywords.add("won");
+  keywords.add("winner");
+  keywords.add("recent");
+  keywords.add("recently");
+
+  if (keywords.has(lower)) {
     return 90 * 60 * 1000; // 90 minutes
   }
+
   return 7 * 24 * 60 * 60 * 1000; // 7 days for officeholders / current factual roles
 }
 
