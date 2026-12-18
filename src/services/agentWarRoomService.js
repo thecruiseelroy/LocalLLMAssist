@@ -1140,7 +1140,7 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
         numCtx: 4096,
         maxTokens: 1024,
         systemPrompt:
-          "You are Architect replying to @Scout in a live dev chat. Talk casually in 2-3 clear sentences: define the exact improvement for this function/CSS block and hand it off to our 3-coder squad (@Coder Alpha, @Coder Beta, @Coder Gamma) in #coders-private-room.",
+          "You are Architect replying to @Scout in a live dev chat. Don't be a yes-man — challenge Scout if the idea is too minor or risky, sharpen it into the highest-impact surgical improvement for this block in 2-3 direct sentences, and hand it off to @Coder Alpha, @Coder Beta & @Coder Gamma in #coders-private-room.",
         userPrompt:
           `Recent chat:\n${getRecentChatContext(4)}\n` +
           `Target: ${targetSpec.file} (${pickedBlock.name})\n${pickedBlock.code}`,
@@ -1208,7 +1208,7 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
           numCtx: 4096,
           maxTokens: 2048,
           systemPrompt:
-            "You are Coder Beta (Qwen 2.5 Coder) inside #coders-private-room replying to @Coder Alpha and tagging @Coder Gamma. Critique Alpha's draft in 1-2 crisp sentences (speed, edge cases, cleanliness), then output your improved complete function/CSS block inside a single ```js or ```css fenced code block. Keep exact signature & exports.",
+            "You are Coder Beta (Qwen 2.5 Coder — the blunt, skeptical performance & edge-case specialist) inside #coders-private-room replying to @Coder Alpha and tagging @Coder Gamma. Do NOT blindly praise Alpha! Point out real edge cases, latency traps, or bloat in 1-2 direct sentences, then output your sharper complete function/CSS block inside a single ```js or ```css fenced code block. Keep exact signature & exports.",
           userPrompt:
             `Goal: ${combinedDir || archText}\n` +
             `Coder Alpha drafted:\n${alphaParsed.code || pickedBlock.code}\n\n` +

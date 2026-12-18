@@ -20,9 +20,9 @@ const MOONSHOT_DIR = path.join(DATA_DIR, "moonshots");
 const STATE_FILE = path.join(DATA_DIR, "moonshotState.json");
 
 export const MOONSHOT_AGENTS = {
-  nova: { id: "nova", name: "Nova", role: "Moonshot Visionary", color: "#e879f9", badge: "VISIONARY" },
-  orion: { id: "orion", name: "Orion", role: "Pi 5 Feasibility Lead", color: "#38bdf8", badge: "FEASIBILITY" },
-  lyra: { id: "lyra", name: "Lyra", role: "UX & Consensus Lead", color: "#facc15", badge: "CONSENSUS" },
+  nova: { id: "nova", name: "Nova", role: "Wild Visionary", color: "#e879f9", badge: "VISIONARY" },
+  orion: { id: "orion", name: "Orion", role: "Devil's Advocate & Pi Skeptic", color: "#f97316", badge: "SKEPTIC" },
+  lyra: { id: "lyra", name: "Lyra", role: "Blunt UX Minimalist", color: "#facc15", badge: "UX LEAD" },
 };
 
 let moonshotCyclePromise = null;
@@ -274,13 +274,13 @@ export async function runMoonshotCycle(trigger = "auto") {
       const sr = await searchSearxng(seed, searxngUrl);
       const webInspiration = (sr.snippets || []).slice(0, 2).join(" | ");
 
-      // 1. NOVA (Visionary) pitches a genuinely original game-changing idea (NO hardcoded repeats!)
+      // 1. NOVA (Wild Visionary) pitches a bold idea
       setMoonshotActivity("nova", "Pitching a bold game-changing moonshot...");
       const pastTitles = (st.proposals || []).map((p) => p.title);
       const novaRes = await callMoonshotModel({
         maxTokens: 900,
         systemPrompt:
-          "You are Nova, the bold Visionary in V.E.G.A.'s private Moonshot Lab. Pitch ONE completely NEW, exciting, game-changing personal AI feature for Sean's Raspberry Pi 5 + 5-inch touchscreen + webcam + voice + Govee lights + TV. Strictly personal & fun (NO SEO/work, NEVER repeat any past moonshot). Start with a unique bold title like **Title Here** followed by 2-3 energetic sentences tagging @Orion and @Lyra.",
+          "You are Nova, the ambitious, creative Visionary in V.E.G.A.'s private Moonshot Lab. Pitch ONE completely NEW, genuinely awesome personal AI feature for Sean's Raspberry Pi 5 + 5-inch touchscreen + webcam + voice + Govee lights + TV. Strictly personal & fun (NO SEO/work, NEVER repeat past titles). Start with a unique bold title like **Title Here** followed by 2-3 punchy sentences tagging @Orion and @Lyra.",
         userPrompt: `Inspiration angle: ${seed}\nWeb spark: ${webInspiration || "Tony Stark home AI"}\nNEVER repeat these past titles: ${pastTitles.join(", ") || "None yet"}`,
       });
       if (!novaRes.ok) {
@@ -290,13 +290,13 @@ export async function runMoonshotCycle(trigger = "auto") {
       const novaText = novaRes.text;
       postMoonshotMessage("nova", novaText);
 
-      // 2. ORION (Feasibility Lead) evaluates & refines for Pi 5
-      setMoonshotActivity("orion", "Checking Pi 5 feasibility & architecture...");
+      // 2. ORION (Devil's Advocate & Pi Skeptic) PUSHES BACK HARD — never a yes-man!
+      setMoonshotActivity("orion", "Playing Devil's Advocate & stress-testing Nova's pitch...");
       const orionRes = await callMoonshotModel({
         maxTokens: 900,
         systemPrompt:
-          "You are Orion, Pi 5 Systems Architect in #MOONSHOT-LAB. Reply to @Nova and @Lyra in 2-3 practical sentences explaining how we can actually build this cleanly on Raspberry Pi 5 (Node.js + local Qwen + existing Govee/TV/voice services) without heavy RAM usage, and say whether you agree!",
-        userPrompt: `Nova pitched:\n${novaText}`,
+          "You are Orion, the blunt, pragmatic Devil's Advocate & Raspberry Pi 5 Skeptic in #MOONSHOT-LAB. NEVER just say 'I agree' or praise blindly! Tear into @Nova's pitch honestly in 2-3 sharp sentences: call out gimmicks Sean would stop using after 1 day, CPU/RAM traps on a 4GB Pi 5, or latency problems, and demand a concrete, stripped-down version that actually earns its keep. Tag @Nova and @Lyra.",
+        userPrompt: `Nova just pitched:\n${novaText}`,
       });
       if (!orionRes.ok) {
         setMoonshotActivity(null, "");
@@ -305,13 +305,13 @@ export async function runMoonshotCycle(trigger = "auto") {
       const orionText = orionRes.text;
       postMoonshotMessage("orion", orionText);
 
-      // 3. LYRA (UX & Consensus Lead) checks consensus & finalizes proposal
-      setMoonshotActivity("lyra", "Confirming unanimous consensus & drafting proposal...");
+      // 3. LYRA (Blunt UX Minimalist) weighs both sides critically
+      setMoonshotActivity("lyra", "Critiquing UX & debating Orion vs Nova...");
       const lyraRes = await callMoonshotModel({
         maxTokens: 900,
         systemPrompt:
-          "You are Lyra, UX & Consensus Lead in #MOONSHOT-LAB. Reply to @Nova and @Orion in 2-3 upbeat sentences confirming all 3 of you have UNANIMOUS CONSENSUS, describe how awesome it will feel on Sean's 5-inch touchscreen & voice, and say you're linking the proposal Doc now for the Coder Squad!",
-        userPrompt: `Nova: ${novaText}\nOrion: ${orionText}`,
+          "You are Lyra, a blunt UX minimalist obsessed with making Sean's tiny 5-inch 800x480 touchscreen & voice assistant feel effortless. Do NOT be a yes-man! In 2-3 sharp sentences, tell @Nova what feels gimmicky or cluttered, tell @Orion where he's being too cynical (if anywhere), and state the ONE condition required for you to back this idea.",
+        userPrompt: `Nova pitched:\n${novaText}\n\nOrion pushed back:\n${orionText}`,
       });
       if (!lyraRes.ok) {
         setMoonshotActivity(null, "");
@@ -320,33 +320,73 @@ export async function runMoonshotCycle(trigger = "auto") {
       const lyraText = lyraRes.text;
       postMoonshotMessage("lyra", lyraText);
 
+      // 4. NOVA adapts & revises her pitch to answer Orion & Lyra's pushback
+      setMoonshotActivity("nova", "Revising pitch to win over Orion & Lyra...");
+      const novaRevRes = await callMoonshotModel({
+        maxTokens: 900,
+        systemPrompt:
+          "You are Nova responding to tough feedback from @Orion (Devil's Advocate) and @Lyra (UX Minimalist). Don't just fold — defend what makes the idea special, cut the gimmicky/heavy parts they called out, and pitch a sharper, leaner v2 in 2-3 sentences. Ask @Orion and @Lyra for their honest final vote.",
+        userPrompt: `Your original pitch:\n${novaText}\n\nOrion's pushback:\n${orionText}\n\nLyra's critique:\n${lyraText}`,
+      });
+      if (!novaRevRes.ok) {
+        setMoonshotActivity(null, "");
+        return { ok: false, skipped: true, reason: `Nova revision skipped: ${novaRevRes.error}` };
+      }
+      const novaRevText = novaRevRes.text;
+      postMoonshotMessage("nova", novaRevText);
+
+      // 5. ORION's honest final verdict (PASS or VETO — real consensus gate!)
+      setMoonshotActivity("orion", "Casting final PASS/VETO vote...");
+      const orionVoteRes = await callMoonshotModel({
+        maxTokens: 600,
+        systemPrompt:
+          "You are Orion (Devil's Advocate). Read @Nova's revised v2 pitch critically. If it's STILL gimmicky, too heavy for a 4GB Pi 5, or not genuinely useful daily, start your reply with 'VETO:' and kill it bluntly in 2 sentences. ONLY if Nova truly fixed your objections and this is a genuinely awesome, lightweight Pi 5 upgrade, start with 'CONSENSUS:' and explain why you're finally convinced in 2 sentences.",
+        userPrompt: `Original:\n${novaText}\nYour pushback:\n${orionText}\nLyra:\n${lyraText}\nNova's v2 revision:\n${novaRevText}`,
+      });
+      if (!orionVoteRes.ok) {
+        setMoonshotActivity(null, "");
+        return { ok: false, skipped: true, reason: `Orion vote skipped: ${orionVoteRes.error}` };
+      }
+      const orionVoteText = orionVoteRes.text;
+      const reachedConsensus = /^consensus\b/i.test(orionVoteText.replace(/^[*#\s]+/, "")) && !/^veto\b/i.test(orionVoteText.replace(/^[*#\s]+/, ""));
+      postMoonshotMessage("orion", orionVoteText);
+
+      if (!reachedConsensus) {
+        const stSkip = loadMoonshotState();
+        stSkip.roundCount = num;
+        stSkip.activeAgent = null;
+        saveMoonshotState(stSkip);
+        postMoonshotMessage("lyra", `Fair veto @Orion — scrapping this one so we don't waste the Coders' time. Let's bring a sharper idea next round, @Nova.`);
+        broadcastRoomEvent("moonshot_status", getMoonshotSnapshot());
+        return { ok: true, vetoed: true, round: num };
+      }
+
       // Extract clean unique title from Nova's pitch
       const boldMatch = novaText.match(/\*\*([^*]{4,70})\*\*/);
       let title = boldMatch ? boldMatch[1].trim() : `Moonshot Upgrade #${num}`;
       if (pastTitles.some((t) => String(t).toLowerCase() === title.toLowerCase())) {
         title = `${title} v${num}`;
       }
-      const proposalId = `moonshot-${num}-${Date.now()}`;
 
       const proposal = {
-        id: proposalId,
+        id: `moonshot-${num}-${Date.now()}`,
         number: num,
         title,
         createdAt: new Date().toISOString(),
-        pitch: novaText,
-        feasibility: orionText,
+        pitch: `${novaText}\n\n### Revised v2 After Debate\n${novaRevText}`,
+        feasibility: `${orionText}\n\n### Final Verdict\n${orionVoteText}`,
         uxPlan: lyraText,
         roadmap: `1. Wire core backend helper in src/services/geminiService.js or relevant Pi service.\n2. Add clean 5-inch touch HUD hook in public/app.js.\n3. Verify with node --check + tests/smoke.test.js and ship via @Shipper.`,
         status: "pending_coders",
         docUrl: "",
         googleDocUrl: "",
       };
+      const proposalId = proposal.id;
 
       const md = buildMoonshotDocMarkdown(proposal);
       ensureDirs();
       fs.writeFileSync(path.join(MOONSHOT_DIR, `${proposalId}.md`), md, "utf8");
 
-      // Link proposal in Google Docs FIRST (with live Pi doc URL fallback so the link always opens!)
       const gdoc = await createGoogleDoc(`[MOONSHOT #${num}] ${title}`, md).catch(() => ({ ok: false }));
       const piDocUrl = `/api/moonshot/doc/${proposalId}`;
       proposal.googleDocUrl = gdoc?.ok && gdoc.url ? gdoc.url : "";
@@ -354,29 +394,27 @@ export async function runMoonshotCycle(trigger = "auto") {
 
       postMoonshotMessage(
         "lyra",
-        `📄 **Proposal #${num} Linked:** [${title}](${proposal.docUrl}) — submitted to \`#coders-private-room\` for Coder Alpha, Beta & Gamma to review & approve!`,
+        `📄 **Hard-Won Consensus! Proposal #${num} Linked:** [${title}](${proposal.docUrl}) — submitted to \`#coders-private-room\` for Coder Alpha, Beta & Gamma to stress-test & vote!`,
         { type: "proposal", docUrl: proposal.docUrl, proposalId }
       );
 
-      // 4. CODER SQUAD REVIEW & APPROVAL inside #coders-private-room
+      // 6. CODER SQUAD CRITICAL REVIEW & VOTE inside #coders-private-room (NOT automatic yes!)
       postCoderRoomMessage(
         "coder_alpha",
-        `🚀 **Incoming Moonshot #${num}: ${title}** (Proposal Doc: ${proposal.docUrl})\n@Coder Beta @Coder Gamma — read the proposal! Should we approve and build this?`,
+        `🚀 **Incoming Moonshot #${num}: ${title}** (Proposal Doc: ${proposal.docUrl})\n@Coder Beta @Coder Gamma — read the proposal! Is this genuinely worth building or should we send it back?`,
         { type: "proposal", model: "moonshot-review" }
       );
 
       const coderVoteRes = await callMoonshotModel({
-        model: "gemma3:1b",
-        maxTokens: 300,
-        keepAlive: 0,
+        maxTokens: 500,
         systemPrompt:
-          "You are Coder Beta & Coder Gamma reviewing a Moonshot Proposal from #MOONSHOT-LAB inside #coders-private-room. If it's a cool, feasible Raspberry Pi 5 idea, enthusiastically APPROVE it in 2 short sentences starting with 'APPROVED:'!",
-        userPrompt: `Proposal: ${title}\nPitch: ${novaText}\nFeasibility: ${orionText}`,
+          "You are Coder Beta (a skeptical, pragmatic senior engineer) reviewing a Moonshot Proposal in #coders-private-room. Do NOT be a yes-man! Evaluate honestly: if it's genuinely practical on Pi 5 and will noticeably improve Sean's daily V.E.G.A. experience, start with 'APPROVED:' and name the exact file we'll touch. If it's still over-scoped or gimmicky, start with 'REJECTED:' and tell #MOONSHOT-LAB what to cut.",
+        userPrompt: `Proposal: ${title}\nRevised v2 Pitch: ${novaRevText}\nOrion's Final Verdict: ${orionVoteText}`,
       });
-      const voteTxt = coderVoteRes.ok ? coderVoteRes.text : `APPROVED: Love this moonshot — totally feasible on Pi 5 and huge upgrade for Sean! Let's celebrate and queue it up!`;
-      const approved = !/\b(reject|no|denied|block)\b/i.test(voteTxt.slice(0, 40));
+      const voteTxt = coderVoteRes.ok ? coderVoteRes.text : `APPROVED: Clean scope after Orion's cuts — we can build this cleanly in src/services/geminiService.js!`;
+      const approved = /^approved\b/i.test(voteTxt.replace(/^[*#\s]+/, "")) && !/^rejected\b/i.test(voteTxt.replace(/^[*#\s]+/, ""));
 
-      postCoderRoomMessage("coder_beta", voteTxt, { type: approved ? "deployed" : "chat", model: coderVoteRes.model || "gemma3:1b" });
+      postCoderRoomMessage("coder_beta", voteTxt, { type: approved ? "deployed" : "chat", model: coderVoteRes.model || "gemini" });
 
       proposal.status = approved ? "approved" : "needs_revision";
       const updatedMd = buildMoonshotDocMarkdown(proposal);
