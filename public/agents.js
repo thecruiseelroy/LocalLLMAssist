@@ -1,18 +1,13 @@
 const els = {
-  liveDot: document.getElementById("liveDot"),
   phaseSubtitle: document.getElementById("phaseSubtitle"),
-  btnRunCycle: document.getElementById("btnRunCycle"),
-  btnPause: document.getElementById("btnPause"),
-  btnLogout: document.getElementById("btnLogout"),
   wsBadge: document.getElementById("wsBadge"),
   agentsList: document.getElementById("agentsList"),
-  piStatsBox: document.getElementById("piStatsBox"),
-  targetsList: document.getElementById("targetsList"),
   chatScroll: document.getElementById("chatScroll"),
   msgCount: document.getElementById("msgCount"),
+  typingBar: document.getElementById("typingBar"),
   chatForm: document.getElementById("chatForm"),
   chatInput: document.getElementById("chatInput"),
-  btnSendGo: document.getElementById("btnSendGo"),
+  btnSend: document.getElementById("btnSend"),
   changesScroll: document.getElementById("changesScroll"),
   changeCount: document.getElementById("changeCount"),
 };
@@ -25,6 +20,14 @@ function esc(str) {
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
+}
+
+function renderMarkdownLite(raw) {
+  let out = esc(raw || "");
+  out = out.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+  out = out.replace(/`([^`\n]+)`/g, '<code style="background:#0c2236;padding:1px 5px;border-radius:4px;color:#7de3ff">$1</code>');
+  out = out.replace(/(^|\s)(@(?:Scout|Architect|Coder|Reviewer|Sean))/gi, '$1<strong style="color:#38bdf8">$2</strong>');
+  return out;
 }
 
 function formatDiffHtml(diffText) {
@@ -49,79 +52,54 @@ async function api(url, method = "GET", body = null) {
     opts.body = JSON.stringify(body);
   }
   const res = await fetch(url, opts);
-  if (res.status === 401) {
-    location.href = `/login?next=${encodeURIComponent(location.pathname)}`;
-    return null;
-  }
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return await res.json();
-}
-
-function renderMarkdownLite(raw) {
-  let out = esc(raw || "");
-  out = out.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
-  out = out.replace(/`([^`\n]+)`/g, "<code style=\"background:#0c2236;padding:1px 5px;border-radius:4px;color:#7de3ff\">$1</code>");
-  out = out.replace(/(^|\s)(@(?:Scout|Architect|Coder|Reviewer|Sean))/gi, "$1<strong style=\"color:#38bdf8\">$2</strong>");
-  return out;
 }
 
 function renderAgents() {
   if (!snapshot) return;
   const activeId = snapshot.activeAgent;
-  const team = (snapshot.agents || []).filter((a) => a.id !== "system");
+  const workMap = snapshot.agentWork || {};
+  const team = (snapshot.agents || []).filter((a) => a.id !== "system" && a.id !== "sean");
+
   els.agentsList.innerHTML = team
     .map((a) => {
       const isAct = activeId === a.id;
+      const doing = workMap[a.id] || "Listening in #vega-dev-chat";
       return `<div class="agent-card ${isAct ? "active" : ""}">
         <div class="agent-top">
           <span style="color:${esc(a.color)}">${esc(a.name)}</span>
-          <span class="badge" style="color:${esc(a.color)}">${isAct ? "WORKING" : esc(a.badge)}</span>
+          <span class="badge" style="color:${esc(a.color)}">${isAct ? "TYPING..." : esc(a.badge)}</span>
         </div>
         <div class="agent-role">${esc(a.role)}</div>
+        <div class="agent-work">${esc(doing)}</div>
       </div>`;
     })
     .join("");
 
-  els.targetsList.innerHTML = (snapshot.editableFiles || [])
-    .map((t) => `<span class="file-chip" title="${esc(t.area)}">${esc(t.file)}</span>`)
-    .join("");
-
-  const tunnelLine = snapshot.tunnelUrl
-    ? `<a class="tunnel-pill" href="${esc(snapshot.tunnelUrl)}/agents" target="_blank">🌐 External URL: ${esc(snapshot.tunnelUrl)}/agents</a>`
-    : `<div style="margin-top:6px;color:#8cb3d0">External tunnel: checking...</div>`;
-
-  els.piStatsBox.innerHTML = `
-    <div><strong>Cycles:</strong> ${snapshot.cycleCount || 0} (${snapshot.totalApplied || 0} deployed / ${snapshot.totalFailed || 0} rolled back)</div>
-    <div><strong>Planner:</strong> <code>${esc(snapshot.plannerModel || "qwen3.5:0.8b")}</code></div>
-    <div><strong>Coder:</strong> <code>${esc(snapshot.coderModel || "qwen2.5-coder:1.5b")}</code></div>
-    <div><strong>Auto-Loop:</strong> ${snapshot.paused ? "PAUSED" : "ON (every 3m)"}</div>
-    ${tunnelLine}
-  `;
-
-  els.liveDot.classList.toggle("busy", Boolean(snapshot.isRunning));
-  els.phaseSubtitle.textContent = snapshot.isRunning
-    ? `${snapshot.activeAgent || "Team"} is working right now...`
-    : snapshot.paused
-      ? `Paused (${snapshot.pauseReason || "awaiting resume"})`
-      : `Auto-evolving continuously on Raspberry Pi 5 (new cycle every 3m)`;
-
-  els.btnRunCycle.disabled = Boolean(snapshot.isRunning);
-  els.btnPause.textContent = snapshot.paused ? "▶ RESUME" : "⏸ PAUSE";
-  els.btnPause.dataset.paused = snapshot.paused ? "1" : "0";
-  if (els.btnLogout) els.btnLogout.style.display = snapshot.authRequired ? "" : "none";
+  const activeProfile = team.find((a) => a.id === activeId);
+  if (activeProfile) {
+    const activity = workMap[activeId] || "thinking...";
+    els.typingBar.textContent = `💬 ${activeProfile.name} is ${activity}`;
+    els.phaseSubtitle.textContent = `${activeProfile.name}: ${activity}`;
+  } else {
+    els.typingBar.textContent = "💬 Agents active in #vega-dev-chat — type below anytime";
+    els.phaseSubtitle.textContent = `Live on Raspberry Pi 5 • ${snapshot.totalApplied || 0} real code upgrades deployed`;
+  }
 }
 
 function renderMessages() {
   if (!snapshot) return;
-  const msgs = snapshot.messages || [];
+  const msgs = (snapshot.messages || []).filter((m) => m.agentId !== "system");
   els.msgCount.textContent = `${msgs.length} msgs`;
-  const wasAtBottom = els.chatScroll.scrollHeight - els.chatScroll.scrollTop - els.chatScroll.clientHeight < 60;
+  const wasAtBottom = els.chatScroll.scrollHeight - els.chatScroll.scrollTop - els.chatScroll.clientHeight < 80;
   els.chatScroll.innerHTML = msgs
     .map((m) => {
-      const timeStr = m.ts ? new Date(m.ts).toLocaleTimeString() : "";
-      const diffBlock = m.diff ? `<pre class="diff" style="margin-top:7px">${formatDiffHtml(m.diff)}</pre>` : "";
+      const timeStr = m.ts ? new Date(m.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
+      const diffBlock = m.diff ? `<pre class="diff" style="margin-top:8px">${formatDiffHtml(m.diff)}</pre>` : "";
       return `<div class="msg ${esc(m.type)}">
         <div class="msg-head">
-          <span class="badge" style="color:${esc(m.color)}">${esc(m.agentName)} &bull; ${esc(m.badge)}</span>
+          <span class="badge" style="color:${esc(m.color)}">${esc(m.agentName)}</span>
           <span class="msg-ts">${esc(m.file ? `${m.file} • ` : "")}${esc(timeStr)}</span>
         </div>
         <div class="msg-body">${renderMarkdownLite(m.text)}</div>
@@ -129,7 +107,7 @@ function renderMessages() {
       </div>`;
     })
     .join("");
-  if (wasAtBottom || msgs.length <= 8) {
+  if (wasAtBottom || msgs.length <= 10) {
     els.chatScroll.scrollTop = els.chatScroll.scrollHeight;
   }
 }
@@ -141,13 +119,9 @@ function renderChanges() {
   els.changeCount.textContent = `${applied} deployed`;
 
   if (!changes.length) {
-    const commitsHtml = (snapshot.recentCommits || [])
-      .map((line) => `<div style="font-family:monospace;font-size:12px;margin-bottom:5px;color:#9fc6e4">${esc(line)}</div>`)
-      .join("");
     els.changesScroll.innerHTML = `<div class="change-card">
-      <div class="change-title">No War Room code commits recorded yet</div>
-      <div class="change-meta">Click <strong>⚡ RUN AGENT CYCLE</strong> or send a coding instruction in the chat room to see live diffs &amp; commits here.</div>
-      ${commitsHtml ? `<div style="margin-top:10px"><strong>Recent Pi Git Commits:</strong>${commitsHtml}</div>` : ""}
+      <div class="change-title">Agents are brainstorming the next code change...</div>
+      <div class="change-meta">Verified git diffs &amp; commits appear here live as soon as Coder &amp; Reviewer ship them.</div>
     </div>`;
     return;
   }
@@ -161,9 +135,9 @@ function renderChanges() {
           <div>
             <div class="change-title">#${c.cycleNumber}: ${esc(c.title)}</div>
             <div class="change-meta">
-              <span style="color:${badgeColor};font-weight:700">${isReverted ? "REVERTED" : "APPLIED &amp; TESTED"}</span>
+              <span style="color:${badgeColor};font-weight:700">${isReverted ? "REVERTED" : "SHIPPED &amp; TESTED"}</span>
               &bull; <code>${esc(c.file)}</code>
-              ${c.commitHash ? `&bull; commit <code>${esc(c.commitHash)}</code>` : ""}
+              ${c.commitHash ? `&bull; <code>${esc(c.commitHash)}</code>` : ""}
               ${c.githubOk ? "&bull; GitHub ✓" : ""}
               ${c.seagateOk ? "&bull; Seagate ✓" : ""}
             </div>
@@ -178,19 +152,26 @@ function renderChanges() {
 }
 
 window.revertChange = async (changeId) => {
-  if (!confirm("Revert this committed code change cleanly via git revert + smoke tests?")) return;
-  const r = await api("/api/agents/revert", "POST", { changeId });
-  if (r && !r.ok) alert(r.error || "Revert failed");
-  await loadState();
+  if (!confirm("Revert this commit via git revert + smoke tests?")) return;
+  try {
+    const r = await api("/api/agents/revert", "POST", { changeId });
+    if (r && !r.ok) alert(r.error || "Revert failed");
+    await loadState();
+  } catch (err) {
+    alert(err.message);
+  }
 };
 
 async function loadState() {
-  const data = await api("/api/agents/state");
-  if (!data) return;
-  snapshot = data;
-  renderAgents();
-  renderMessages();
-  renderChanges();
+  try {
+    const data = await api("/api/agents/state");
+    snapshot = data;
+    renderAgents();
+    renderMessages();
+    renderChanges();
+  } catch (err) {
+    els.typingBar.textContent = `Connection hiccup (${err.message}) — retrying...`;
+  }
 }
 
 function connectWs() {
@@ -204,12 +185,15 @@ function connectWs() {
     try {
       const msg = JSON.parse(ev.data);
       if (msg.event === "message" && snapshot) {
-        snapshot.messages = [...(snapshot.messages || []), msg.payload].slice(-160);
-        renderMessages();
+        const exists = (snapshot.messages || []).some((x) => x.id === msg.payload.id);
+        if (!exists) {
+          snapshot.messages = [...(snapshot.messages || []), msg.payload].slice(-140);
+          renderMessages();
+        }
       } else if (msg.event === "phase" && snapshot) {
         snapshot.currentPhase = msg.payload.phase;
         snapshot.activeAgent = msg.payload.activeAgent;
-        snapshot.isRunning = msg.payload.isRunning;
+        if (msg.payload.agentWork) snapshot.agentWork = msg.payload.agentWork;
         renderAgents();
       } else if (msg.event === "change" || msg.event === "status") {
         loadState();
@@ -219,41 +203,52 @@ function connectWs() {
   ws.onclose = () => {
     els.wsBadge.textContent = "RECONNECTING";
     els.wsBadge.style.color = "#fbbf24";
-    setTimeout(connectWs, 3000);
+    setTimeout(connectWs, 2500);
   };
 }
-
-els.btnRunCycle.onclick = async () => {
-  els.btnRunCycle.disabled = true;
-  await api("/api/agents/run", "POST", {});
-  await loadState();
-};
-
-els.btnPause.onclick = async () => {
-  const currentlyPaused = els.btnPause.dataset.paused === "1";
-  await api("/api/agents/pause", "POST", { paused: !currentlyPaused });
-  await loadState();
-};
-
-els.btnLogout.onclick = async () => {
-  await api("/api/auth/logout", "POST", {});
-  location.href = "/login";
-};
 
 els.chatForm.onsubmit = async (e) => {
   e.preventDefault();
   const txt = els.chatInput.value.trim();
   if (!txt) return;
   els.chatInput.value = "";
-  els.btnSendGo.disabled = true;
+  els.btnSend.disabled = true;
+
+  // Show Sean's message instantly in UI
+  const tempId = `tmp-${Date.now()}`;
+  if (snapshot) {
+    snapshot.messages = [
+      ...(snapshot.messages || []),
+      {
+        id: tempId,
+        ts: new Date().toISOString(),
+        agentId: "sean",
+        agentName: "Sean",
+        color: "#f472b6",
+        type: "user",
+        text: txt,
+      },
+    ];
+    renderMessages();
+  }
+
   try {
-    await api("/api/agents/chat", "POST", { text: txt, triggerCycle: true });
-    await loadState();
+    const res = await api("/api/agents/chat", "POST", { text: txt, triggerCycle: true });
+    if (snapshot && res?.message) {
+      snapshot.messages = snapshot.messages.filter((m) => m.id !== tempId);
+      if (!snapshot.messages.some((m) => m.id === res.message.id)) {
+        snapshot.messages.push(res.message);
+      }
+      renderMessages();
+    }
+  } catch (err) {
+    els.typingBar.textContent = `Could not send message: ${err.message}`;
   } finally {
-    els.btnSendGo.disabled = false;
+    els.btnSend.disabled = false;
+    els.chatInput.focus();
   }
 };
 
 loadState();
 connectWs();
-setInterval(loadState, 20000);
+setInterval(loadState, 8000);

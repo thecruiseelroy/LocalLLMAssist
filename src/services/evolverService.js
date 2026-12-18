@@ -20,6 +20,7 @@ import {
   setWarRoomPaused,
   handleSeanChatMessage,
   runAgentWarRoomCycle,
+  startLiveWarRoomLoop,
 } from "./agentWarRoomService.js";
 import { getPublicTunnelUrl } from "./authService.js";
 
@@ -1181,28 +1182,23 @@ async function checkAndNotifyPublicTunnel() {
   const url = getPublicTunnelUrl();
   if (!url || url === lastNotifiedTunnelUrl) return;
   lastNotifiedTunnelUrl = url;
-  postRoomMessage("system", `External Agent Portal online: ${url}/agents`);
   await sendAgentMail({
     to: process.env.USER_EMAIL || "sean.m.craig02@gmail.com",
-    subject: `[V.E.G.A. Agent Portal] External Login Ready`,
-    text: `Your Raspberry Pi 5 Multi-Agent War Room & Code Dashboard is live externally:\n\n${url}/agents\n\nLocal LAN: http://192.168.1.76:4111/agents\n\nLog in with your V.E.G.A. Agent Portal username & password.`,
+    subject: `[V.E.G.A. Agent Chat Room] Live External Link`,
+    text: `Your Raspberry Pi 5 Live Agent Chat Room & Code Dashboard:\n\n${url}/agents\n\nLocal LAN: http://192.168.1.76:4111/agents`,
   }).catch(() => {});
 }
 
 export function startEvolverLoops() {
   if (process.env.NODE_ENV === "test") return;
+  startLiveWarRoomLoop();
   const cycleMs = Number(process.env.EVOLVER_INTERVAL_MS) || LOOP_POLL_MS;
   const pollMs = Number(process.env.MAIL_POLL_INTERVAL_MS) || DEFAULT_MAIL_POLL_MS;
-  const warRoomIntervalMs = Number(process.env.WAR_ROOM_INTERVAL_MS) || 3 * 60 * 1000;
   if (!cycleTimer) {
     cycleTimer = setInterval(() => {
       checkAndNotifyPublicTunnel().catch(() => {});
       const st = loadEvolverState();
-      const room = loadAgentRoom();
-      if (st.paused || room.paused) return;
-      if (Date.now() - (room.lastCycleAt || 0) >= warRoomIntervalMs) {
-        runAgentWarRoomCycle("scheduled-tick").catch(() => {});
-      }
+      if (st.paused) return;
       if (getScheduleMode() === "nightly" && Date.now() - (st.lastNightlyAt || 0) >= 20 * 60 * 1000) {
         runNightlyQaCycle("nightly-auto").catch(() => {});
       }
@@ -1210,11 +1206,6 @@ export function startEvolverLoops() {
     cycleTimer.unref?.();
     const bootTimer = setTimeout(() => {
       checkAndNotifyPublicTunnel().catch(() => {});
-      const st = loadEvolverState();
-      const room = loadAgentRoom();
-      if (!st.paused && !room.paused && Date.now() - (room.lastCycleAt || 0) >= warRoomIntervalMs) {
-        runAgentWarRoomCycle("boot-auto").catch(() => {});
-      }
     }, 10000);
     bootTimer.unref?.();
   }

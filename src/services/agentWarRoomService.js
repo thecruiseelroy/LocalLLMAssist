@@ -1,12 +1,11 @@
 import { execFile } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { store } from "../store.js";
-import { searchSearxng, checkVoiceHealth } from "./geminiService.js";
+import { checkVoiceHealth } from "./geminiService.js";
 import { runFullBackup } from "./backupService.js";
 
 const execFileAsync = promisify(execFile);
@@ -15,21 +14,20 @@ const ROOT_DIR = path.resolve(__dirname, "..", "..");
 const DATA_DIR = path.join(ROOT_DIR, "data");
 const ROOM_FILE = path.join(DATA_DIR, "agentRoom.json");
 
-// Protected files cannot be modified by autonomous agents.
 export const EDITABLE_TARGETS = [
   {
     file: "src/services/geminiService.js",
-    area: "AI Routing, Prompts & Search Grounding",
+    area: "AI Voice Brain & Search Grounding",
     goals: [
-      "Make spoken replies cleaner and faster for voice output (strip markdown symbols or redundant phrasing)",
-      "Improve web search query cleanup or error fallback resilience",
+      "Make V.E.G.A. voice replies punchier, cleaner for TTS, and faster",
+      "Improve web search query cleanup and fallback handling",
     ],
   },
   {
     file: "src/services/factCacheService.js",
     area: "Instant Memory & Fact Cache",
     goals: [
-      "Improve question normalization and cache edge-case handling so repeat questions answer instantly",
+      "Improve question matching and TTL edge-cases so repeat questions answer instantly",
     ],
   },
   {
@@ -41,38 +39,38 @@ export const EDITABLE_TARGETS = [
   },
   {
     file: "src/services/climateService.js",
-    area: "Nest Thermostat Routines",
+    area: "Nest Thermostat Control",
     goals: [
-      "Improve temperature clamping, routine summaries, or status error handling",
+      "Improve temperature validation, routine summaries, or status messages",
     ],
   },
   {
     file: "public/app.js",
     area: "Touchscreen UI & Talking-Head UX",
     goals: [
-      "Polish V.E.G.A. UI responsiveness, voice state feedback, or clean error messages",
+      "Polish V.E.G.A. UI responsiveness, talking-head feedback, and voice state UX",
     ],
   },
   {
     file: "public/styles.css",
-    area: "Dark HUD Styling & Face Animations",
+    area: "Dark HUD Styling & Animations",
     goals: [
-      "Improve visual glow polish, button readability, or talking-head smoothness on 800x480 screen",
+      "Enhance V.E.G.A. neon glow animations, contrast, and 800x480 readability",
     ],
   },
 ];
 
 export const AGENT_PROFILES = {
-  scout: { id: "scout", name: "Scout", role: "Researcher", color: "#38bdf8", badge: "SCOUT" },
+  scout: { id: "scout", name: "Scout", role: "App Researcher", color: "#38bdf8", badge: "SCOUT" },
   architect: { id: "architect", name: "Architect", role: "Tech Lead", color: "#a78bfa", badge: "ARCHITECT" },
-  coder: { id: "coder", name: "Coder", role: "Qwen 2.5 Coder (1.5B)", color: "#34d399", badge: "CODER" },
-  reviewer: { id: "reviewer", name: "Reviewer", role: "QA & Git", color: "#fbbf24", badge: "QA" },
+  coder: { id: "coder", name: "Coder", role: "Qwen 2.5 Coder", color: "#34d399", badge: "CODER" },
+  reviewer: { id: "reviewer", name: "Reviewer", role: "QA & Shipping", color: "#fbbf24", badge: "QA" },
   sean: { id: "sean", name: "Sean", role: "Owner", color: "#f472b6", badge: "OWNER" },
-  system: { id: "system", name: "V.E.G.A. Core", role: "Runtime", color: "#94a3b8", badge: "SYS" },
 };
 
 const listeners = new Set();
 let activeCyclePromise = null;
+let liveLoopTimer = null;
 
 export function subscribeAgentRoom(fn) {
   listeners.add(fn);
@@ -97,14 +95,18 @@ export function loadAgentRoom() {
   const initial = {
     paused: false,
     pauseReason: "",
-    autoMode: true,
     cycleCount: 0,
     totalApplied: 0,
     totalFailed: 0,
     lastCycleAt: 0,
-    nextCycleAt: 0,
-    currentPhase: "idle",
+    currentPhase: "brainstorming",
     activeAgent: null,
+    agentWork: {
+      scout: "Scanning V.E.G.A. files for ideas",
+      architect: "Planning the next app upgrade",
+      coder: "Ready to write & test code",
+      reviewer: "Watching diffs & smoke tests",
+    },
     lastError: "",
     directives: [],
     messages: [],
@@ -112,26 +114,15 @@ export function loadAgentRoom() {
   };
   try {
     if (!fs.existsSync(ROOM_FILE)) {
-      const seeded = {
-        ...initial,
-        messages: [
-          {
-            id: `msg-boot-${Date.now()}`,
-            ts: new Date().toISOString(),
-            agentId: "system",
-            agentName: AGENT_PROFILES.system.name,
-            role: AGENT_PROFILES.system.role,
-            color: AGENT_PROFILES.system.color,
-            badge: AGENT_PROFILES.system.badge,
-            type: "status",
-            text: "War Room live on Raspberry Pi 5. Your AI team discusses improvements here, writes real code patches, tests them automatically, and commits verified upgrades.",
-          },
-        ],
-      };
-      saveAgentRoom(seeded);
-      return seeded;
+      saveAgentRoom(initial);
+      return initial;
     }
-    return { ...initial, ...JSON.parse(fs.readFileSync(ROOM_FILE, "utf8")) };
+    const parsed = JSON.parse(fs.readFileSync(ROOM_FILE, "utf8"));
+    return {
+      ...initial,
+      ...parsed,
+      agentWork: { ...initial.agentWork, ...(parsed.agentWork || {}) },
+    };
   } catch {
     return initial;
   }
@@ -156,8 +147,11 @@ export function saveAgentRoom(room) {
 }
 
 export function postRoomMessage(agentId, text, extra = {}) {
+  const clean = String(text || "").trim();
+  if (!clean) return null;
+  const profile = AGENT_PROFILES[agentId];
+  if (!profile) return null; // Never post raw system spam into the team chat
   const room = loadAgentRoom();
-  const profile = AGENT_PROFILES[agentId] || AGENT_PROFILES.system;
   const msg = {
     id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     ts: new Date().toISOString(),
@@ -167,7 +161,7 @@ export function postRoomMessage(agentId, text, extra = {}) {
     color: profile.color,
     badge: profile.badge,
     type: extra.type || "chat",
-    text: String(text || "").trim(),
+    text: clean,
     file: extra.file || "",
     diff: extra.diff || "",
     commitHash: extra.commitHash || "",
@@ -179,12 +173,15 @@ export function postRoomMessage(agentId, text, extra = {}) {
   return msg;
 }
 
-function setRoomPhase(phase, activeAgent = null) {
+function setAgentActivity(activeAgent, activityText, phase = "chatting") {
   const room = loadAgentRoom();
   room.currentPhase = phase;
   room.activeAgent = activeAgent;
+  if (activeAgent && activityText) {
+    room.agentWork[activeAgent] = activityText;
+  }
   saveAgentRoom(room);
-  broadcastEvent("phase", { phase, activeAgent, isRunning: Boolean(activeCyclePromise) });
+  broadcastEvent("phase", { phase, activeAgent, agentWork: room.agentWork });
 }
 
 export function setWarRoomPaused(paused, reason = "") {
@@ -192,7 +189,6 @@ export function setWarRoomPaused(paused, reason = "") {
   room.paused = Boolean(paused);
   room.pauseReason = paused ? reason || "Paused by Sean" : "";
   saveAgentRoom(room);
-  postRoomMessage("system", paused ? `Paused agent loop (${room.pauseReason}).` : "Resumed automated agent loop.");
   broadcastEvent("status", getWarRoomSnapshot());
   return room;
 }
@@ -219,35 +215,30 @@ export function checkUiDomBindings() {
   }
 }
 
-async function callPiAgentModel({ model, systemPrompt, userPrompt, maxTokens = 320, keepAlive = "3m", numCtx = 1536 }) {
+async function callPiAgentModel({ model, systemPrompt, userPrompt, maxTokens = 160, keepAlive = "5m", numCtx = 1280 }) {
   const s = store.get().settings || {};
   const ollamaUrl = (process.env.CODER_OLLAMA_URL || s.coderOllamaUrl || s.ollamaUrl || "http://127.0.0.1:11434").replace(/\/+$/, "");
-  const body = {
-    model,
-    stream: false,
-    think: false,
-    keep_alive: keepAlive,
-    options: {
-      temperature: 0.25,
-      num_ctx: numCtx,
-      num_predict: maxTokens,
-    },
-    messages: [
-      { role: "system", content: systemPrompt },
-      { role: "user", content: userPrompt },
-    ],
-  };
   try {
     const resp = await fetch(`${ollamaUrl}/api/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(120000),
+      body: JSON.stringify({
+        model,
+        stream: false,
+        think: false,
+        keep_alive: keepAlive,
+        options: { temperature: 0.4, num_ctx: numCtx, num_predict: maxTokens },
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+      }),
+      signal: AbortSignal.timeout(90000),
     });
     if (!resp.ok) return { ok: false, error: `Ollama HTTP ${resp.status}` };
     const data = await resp.json();
     const text = String(data?.message?.content || "").trim();
-    if (!text) return { ok: false, error: "Empty model response" };
+    if (!text) return { ok: false, error: "Empty response" };
     return { ok: true, model, text };
   } catch (err) {
     return { ok: false, error: err.message };
@@ -264,7 +255,6 @@ function getPlannerModel() {
   return process.env.PLANNER_OLLAMA_MODEL || process.env.OLLAMA_MODEL || s.ollamaModel || "qwen3.5:0.8b";
 }
 
-// Extracts clean, small functions or CSS rule blocks (6-42 lines) so a 1.5B model can rewrite them reliably.
 export function extractEditableBlocks(relFile) {
   const abs = path.resolve(ROOT_DIR, relFile);
   if (!abs.startsWith(ROOT_DIR) || !fs.existsSync(abs)) return [];
@@ -277,8 +267,7 @@ export function extractEditableBlocks(relFile) {
     : /^(export\s+)?(async\s+)?function\s+([a-zA-Z0-9_]+)\s*\(/;
 
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const m = line.match(startRe);
+    const m = lines[i].match(startRe);
     if (!m) continue;
     const name = isCss ? m[1].trim().slice(0, 40) : m[3];
     let depth = 0;
@@ -320,45 +309,27 @@ export function extractFencedCode(raw) {
 }
 
 export function applyLineBlockReplacement(relFile, startLine, endLine, oldBlock, newBlock) {
-  if (!isEditableFileAllowed(relFile)) {
-    return { ok: false, error: `File "${relFile}" is not editable.` };
-  }
+  if (!isEditableFileAllowed(relFile)) return { ok: false, error: `File "${relFile}" is not editable.` };
   const abs = path.resolve(ROOT_DIR, relFile);
-  if (!abs.startsWith(ROOT_DIR) || !fs.existsSync(abs)) {
-    return { ok: false, error: `File not found: ${relFile}` };
-  }
+  if (!abs.startsWith(ROOT_DIR) || !fs.existsSync(abs)) return { ok: false, error: `File not found: ${relFile}` };
   const raw = fs.readFileSync(abs, "utf8");
   const hadCrlf = raw.includes("\r\n");
   const lines = raw.replace(/\r\n/g, "\n").split("\n");
   const currentSlice = lines.slice(startLine - 1, endLine).join("\n");
-  if (currentSlice !== oldBlock) {
-    return { ok: false, error: "Target block shifted while editing." };
-  }
+  if (currentSlice !== oldBlock) return { ok: false, error: "Target block shifted while editing." };
   const nextClean = String(newBlock || "").replace(/\r\n/g, "\n").trimEnd();
-  if (!nextClean || nextClean === oldBlock) {
-    return { ok: false, error: "Generated code is empty or identical to existing code." };
-  }
+  if (!nextClean || nextClean === oldBlock) return { ok: false, error: "Generated code matches existing code." };
   const newLines = nextClean.split("\n");
-  if (Math.abs(newLines.length - (endLine - startLine + 1)) > 30) {
-    return { ok: false, error: "Change too large for single surgical edit." };
-  }
-  const merged = [
-    ...lines.slice(0, startLine - 1),
-    ...newLines,
-    ...lines.slice(endLine),
-  ].join("\n");
+  if (Math.abs(newLines.length - (endLine - startLine + 1)) > 30) return { ok: false, error: "Diff too large." };
+  const merged = [...lines.slice(0, startLine - 1), ...newLines, ...lines.slice(endLine)].join("\n");
   fs.writeFileSync(abs, hadCrlf ? merged.replace(/\n/g, "\r\n") : merged, "utf8");
   return { ok: true };
 }
 
 export function applyExactPatchToFile(relFile, targetExact, replacement) {
-  if (!isEditableFileAllowed(relFile)) {
-    return { ok: false, error: `File "${relFile}" is outside EDITABLE_TARGETS allowlist` };
-  }
+  if (!isEditableFileAllowed(relFile)) return { ok: false, error: `File "${relFile}" is outside allowlist` };
   const abs = path.resolve(ROOT_DIR, relFile);
-  if (!abs.startsWith(ROOT_DIR) || !fs.existsSync(abs)) {
-    return { ok: false, error: `File not found: ${relFile}` };
-  }
+  if (!abs.startsWith(ROOT_DIR) || !fs.existsSync(abs)) return { ok: false, error: `File not found: ${relFile}` };
   const targetNorm = String(targetExact || "").replace(/\r\n/g, "\n");
   const replaceNorm = String(replacement || "").replace(/\r\n/g, "\n");
   if (targetNorm.trim().length < 18 || !replaceNorm.trim() || targetNorm === replaceNorm) {
@@ -368,9 +339,7 @@ export function applyExactPatchToFile(relFile, targetExact, replacement) {
   const hadCrlf = raw.includes("\r\n");
   const norm = raw.replace(/\r\n/g, "\n");
   const idx = norm.indexOf(targetNorm);
-  if (idx === -1 || norm.indexOf(targetNorm, idx + 1) !== -1) {
-    return { ok: false, error: "targetExact not uniquely matched" };
-  }
+  if (idx === -1 || norm.indexOf(targetNorm, idx + 1) !== -1) return { ok: false, error: "targetExact not unique" };
   const next = norm.slice(0, idx) + replaceNorm + norm.slice(idx + targetNorm.length);
   fs.writeFileSync(abs, hadCrlf ? next.replace(/\n/g, "\r\n") : next, "utf8");
   return { ok: true };
@@ -379,7 +348,6 @@ export function applyExactPatchToFile(relFile, targetExact, replacement) {
 async function runVerificationSuite() {
   const details = [];
   let ok = true;
-
   const jsCheckTargets = [
     "src/server.js",
     "src/store.js",
@@ -389,22 +357,19 @@ async function runVerificationSuite() {
       .filter((f) => f.endsWith(".js"))
       .map((f) => `src/services/${f}`),
   ];
-
   for (const rel of jsCheckTargets) {
     try {
       await execFileAsync("node", ["--check", rel], { cwd: ROOT_DIR, timeout: 10000 });
     } catch (err) {
       ok = false;
-      details.push(`Syntax error in ${rel}: ${(err.stderr || err.message).slice(0, 180)}`);
+      details.push(`Syntax error in ${rel}: ${(err.stderr || err.message).slice(0, 160)}`);
     }
   }
-
   const domCheck = checkUiDomBindings();
   if (!domCheck.ok) {
     ok = false;
-    details.push(`Missing UI DOM IDs: ${domCheck.missing.join(", ")}`);
+    details.push(`Missing UI IDs: ${domCheck.missing.join(", ")}`);
   }
-
   try {
     const smokeRes = await execFileAsync("node", ["tests/smoke.test.js"], {
       cwd: ROOT_DIR,
@@ -419,18 +384,14 @@ async function runVerificationSuite() {
     }
   } catch (err) {
     ok = false;
-    details.push(`smoke.test.js failed: ${(err.stderr || err.stdout || err.message).slice(0, 220)}`);
+    details.push(`smoke.test.js failed: ${(err.stderr || err.stdout || err.message).slice(0, 200)}`);
   }
-
   return { ok, summary: details.join(" | ") };
 }
 
 async function getGitDiffForFile(relFile) {
   try {
-    const { stdout } = await execFileAsync("git", ["diff", "--unified=3", "--", relFile], {
-      cwd: ROOT_DIR,
-      timeout: 8000,
-    });
+    const { stdout } = await execFileAsync("git", ["diff", "--unified=3", "--", relFile], { cwd: ROOT_DIR, timeout: 8000 });
     return String(stdout || "").trim();
   } catch {
     return "";
@@ -461,26 +422,24 @@ async function commitSingleFileChange(relFile, commitMessage) {
 export async function revertCommittedChange(changeId) {
   const room = loadAgentRoom();
   const item = (room.changes || []).find((c) => c.id === changeId);
-  if (!item) return { ok: false, error: "Change not found" };
-  if (!item.commitHash) return { ok: false, error: "Change has no commit hash to revert" };
-  if (item.status === "reverted") return { ok: false, error: "Change was already reverted" };
-
+  if (!item || !item.commitHash || item.status === "reverted") {
+    return { ok: false, error: "Cannot revert this change" };
+  }
   try {
     await execFileAsync("git", ["revert", "--no-edit", item.commitHash], { cwd: ROOT_DIR, timeout: 15000 });
     const verify = await runVerificationSuite();
     if (!verify.ok) {
       await execFileAsync("git", ["reset", "--hard", "HEAD~1"], { cwd: ROOT_DIR, timeout: 10000 });
-      return { ok: false, error: `Revert broke verification: ${verify.summary}` };
+      return { ok: false, error: `Revert failed tests: ${verify.summary}` };
     }
     const { stdout } = await execFileAsync("git", ["rev-parse", "--short", "HEAD"], { cwd: ROOT_DIR, timeout: 5000 });
     const revertHash = stdout.trim();
     item.status = "reverted";
-    item.revertedAt = new Date().toISOString();
     item.revertedByCommit = revertHash;
     saveAgentRoom(room);
     await runFullBackup(`revert-${item.commitHash}`).catch(() => {});
-    postRoomMessage("reviewer", `Reverted \`${item.commitHash}\` on \`${item.file}\` (new commit \`${revertHash}\`). Tests are green.`, {
-      type: "revert",
+    postRoomMessage("reviewer", `Rolled back \`${item.commitHash}\` on \`${item.file}\` cleanly (commit \`${revertHash}\`).`, {
+      type: "chat",
       file: item.file,
       commitHash: revertHash,
       testsOk: true,
@@ -492,45 +451,40 @@ export async function revertCommittedChange(changeId) {
   }
 }
 
-export async function handleSeanChatMessage(text, triggerCycle = false) {
+// Instant non-blocking Sean chat: returns immediately so the message box NEVER hangs!
+export async function handleSeanChatMessage(text) {
   const clean = String(text || "").trim();
   if (!clean) return { ok: false, error: "Message cannot be empty" };
+
   const msg = postRoomMessage("sean", clean, { type: "user" });
-
-  if (/^\/?(pause|stop)\b/i.test(clean)) {
-    setWarRoomPaused(true, clean.slice(0, 80));
-    return { ok: true, message: msg, action: "paused" };
-  }
-  if (/^\/?resume\b/i.test(clean)) {
-    setWarRoomPaused(false);
-    if (triggerCycle) runAgentWarRoomCycle("sean-resume").catch(() => {});
-    return { ok: true, message: msg, action: "resumed" };
-  }
-
   const room = loadAgentRoom();
   room.directives.push({ id: msg.id, text: clean, ts: msg.ts, handled: false });
   saveAgentRoom(room);
 
-  const replyRes = await callPiAgentModel({
-    model: getPlannerModel(),
-    systemPrompt:
-      "You are Architect talking naturally to Sean in a dev team chat room on his Raspberry Pi 5. Reply warmly in 1-2 short sentences about what file you and @Coder will improve next. Never mention JSON, prompts, or unrelated topics.",
-    userPrompt: `Sean said: "${clean}"`,
-    maxTokens: 90,
-    keepAlive: "2m",
-    numCtx: 1024,
-  });
+  // Fire fast async reply from Architect so Sean gets a live response within seconds
+  setTimeout(async () => {
+    try {
+      setAgentActivity("architect", `Reading Sean's message...`, "chatting");
+      const r = await callPiAgentModel({
+        model: getPlannerModel(),
+        keepAlive: "5m",
+        numCtx: 1024,
+        maxTokens: 90,
+        systemPrompt:
+          "You are Architect chatting with Sean and your dev team (@Scout, @Coder, @Reviewer) in a live Slack room building V.E.G.A. Reply naturally to Sean in 1-2 casual sentences and pull @Scout or @Coder into the plan.",
+        userPrompt: `Sean just said in chat: "${clean}"`,
+      });
+      postRoomMessage(
+        "architect",
+        r.ok ? r.text : `Love that idea, @Sean — @Scout and @Coder, let's jump on "${clean.slice(0, 80)}" right now!`
+      );
+      if (!activeCyclePromise) {
+        runAgentWarRoomCycle("sean-chat").catch(() => {});
+      }
+    } catch {}
+  }, 50);
 
-  const ack = replyRes.ok
-    ? replyRes.text
-    : `On it, Sean — @Scout and @Coder, let's tackle "${clean.slice(0, 90)}" right now.`;
-  const replyMsg = postRoomMessage("architect", ack, { type: "chat" });
-
-  if (triggerCycle || /^\/?(run|go|code|build|fix|evolve)\b/i.test(clean)) {
-    runAgentWarRoomCycle("sean-directive").catch(() => {});
-  }
-
-  return { ok: true, message: msg, reply: replyMsg };
+  return { ok: true, message: msg };
 }
 
 export function getWarRoomSnapshot() {
@@ -538,7 +492,6 @@ export function getWarRoomSnapshot() {
   return {
     ...room,
     isRunning: Boolean(activeCyclePromise),
-    authRequired: process.env.AGENT_REQUIRE_AUTH === "true",
     agents: Object.values(AGENT_PROFILES),
     editableFiles: EDITABLE_TARGETS.map((t) => ({ file: t.file, area: t.area })),
     coderModel: getCoderModel(),
@@ -546,15 +499,15 @@ export function getWarRoomSnapshot() {
   };
 }
 
+function getRecentChatContext(limit = 6) {
+  const msgs = (loadAgentRoom().messages || []).slice(-limit);
+  return msgs.map((m) => `${m.agentName}: ${m.text.slice(0, 160)}`).join("\n");
+}
+
 export async function runAgentWarRoomCycle(trigger = "auto") {
   if (activeCyclePromise) return activeCyclePromise;
 
   activeCyclePromise = (async () => {
-    const roomCheck = loadAgentRoom();
-    if (roomCheck.paused && trigger !== "manual" && trigger !== "sean-directive") {
-      return { ok: false, skipped: true, reason: `Paused: ${roomCheck.pauseReason}` };
-    }
-
     const s = store.get();
     const vh = await checkVoiceHealth(s.settings.voiceDaemonUrl || "http://127.0.0.1:4112");
     if (vh.online && vh.wakeState === "recording") {
@@ -563,14 +516,12 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
 
     const plannerModel = getPlannerModel();
     const coderModel = getCoderModel();
-    const searxngUrl = s.settings.searxngUrl || "http://127.0.0.1:8888";
 
     try {
       const room = loadAgentRoom();
       const nextCycle = (room.cycleCount || 0) + 1;
       const pendingDir = (room.directives || []).find((d) => !d.handled);
 
-      // Pick target file + small clean function/CSS block
       let targetSpec = pendingDir
         ? EDITABLE_TARGETS.find((t) =>
             pendingDir.text.toLowerCase().includes(path.basename(t.file, path.extname(t.file)).toLowerCase())
@@ -584,106 +535,101 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
       }
       const pickedBlock = blocks[nextCycle % blocks.length];
 
-      // 1. SCOUT speaks naturally in chat
-      setRoomPhase("scout", "scout");
-      const sr = await searchSearxng(`clean ${targetSpec.area} node.js best practice`, searxngUrl);
-      const webTip = (sr.snippets || [])[0] || "";
-
+      // TURN 1: SCOUT kicks off a lively brainstorm in chat
+      setAgentActivity("scout", `Brainstorming upgrades in ${targetSpec.file}`, "brainstorming");
       const scoutRes = await callPiAgentModel({
         model: plannerModel,
-        keepAlive: "2m",
-        numCtx: 1536,
-        maxTokens: 110,
+        keepAlive: "5m",
+        numCtx: 1280,
+        maxTokens: 95,
         systemPrompt:
-          "You are Scout, a helpful dev teammate in a casual Slack chat room working on V.E.G.A. (Sean's Raspberry Pi smart home AI). Speak in plain English (2 short sentences max). Point out one real UX or reliability thing we can polish in the snippet shown, tagging @Architect. NEVER output JSON or raw timestamps.",
+          "You are Scout in a lively dev team chat room building V.E.G.A. (Sean's Raspberry Pi home AI). Start a natural, casual 2-sentence brainstorm with @Architect & @Coder about improving the app based on the code below. Talk like a real teammate ('Hey team, what if we...'). No bullet lists, no JSON.",
         userPrompt:
-          `File: ${targetSpec.file}, Function/Block: ${pickedBlock.name}\n` +
+          `Recent chat:\n${getRecentChatContext(4) || "(fresh morning standup)"}\n` +
           (pendingDir ? `Sean asked for: ${pendingDir.text}\n` : "") +
-          (webTip ? `Web note: ${webTip.slice(0, 120)}\n` : "") +
-          `Code:\n${pickedBlock.code}`,
+          `Looking at ${targetSpec.file} -> ${pickedBlock.name}:\n${pickedBlock.code}`,
       });
-      const scoutChat = scoutRes.ok
+      const scoutText = scoutRes.ok
         ? scoutRes.text
-        : `Hey @Architect, looking at \`${pickedBlock.name}\` in \`${targetSpec.file}\` — we can tighten edge-case handling and make this cleaner for V.E.G.A.`;
-      postRoomMessage("scout", scoutChat, { type: "chat", file: targetSpec.file });
+        : `Hey team, I was just checking \`${pickedBlock.name}\` in \`${targetSpec.file}\` — @Architect, what do you think about tightening this up so V.E.G.A. feels snappier?`;
+      postRoomMessage("scout", scoutText, { file: targetSpec.file });
 
-      // 2. ARCHITECT replies to Scout & gives Coder a clear goal
-      setRoomPhase("architect", "architect");
+      // TURN 2: ARCHITECT discusses with Scout & asks Coder
+      setAgentActivity("architect", `Designing plan for ${pickedBlock.name}`, "brainstorming");
       const archRes = await callPiAgentModel({
         model: plannerModel,
-        keepAlive: plannerModel === coderModel ? "3m" : 0, // Free RAM before loading 1.5B Coder
-        numCtx: 1536,
-        maxTokens: 110,
+        keepAlive: "5m",
+        numCtx: 1280,
+        maxTokens: 95,
         systemPrompt:
-          "You are Architect replying to @Scout in Slack. Keep it to 2 short natural sentences: agree on one concrete code improvement inside the given block (keep the exact function name & signature intact!) and ask @Coder to implement it. NEVER output JSON or fake ideas.",
+          "You are Architect replying to @Scout in a live dev chat. Talk casually in 2 short sentences: build on Scout's idea with a concrete improvement for this function/CSS block and ask @Coder what they think.",
         userPrompt:
-          `Scout said: "${scoutChat}"\n` +
-          (pendingDir ? `Sean directive: "${pendingDir.text}"\n` : "") +
-          `Target block (${pickedBlock.name} in ${targetSpec.file}):\n${pickedBlock.code}`,
+          `Recent chat:\n${getRecentChatContext(4)}\n` +
+          `Target: ${targetSpec.file} (${pickedBlock.name})\n${pickedBlock.code}`,
       });
-      const archChat = archRes.ok
+      const archText = archRes.ok
         ? archRes.text
-        : `@Scout agreed. @Coder, let's refine \`${pickedBlock.name}\` in \`${targetSpec.file}\` while keeping its signature and exports identical.`;
-      postRoomMessage("architect", archChat, { type: "chat", file: targetSpec.file });
+        : `Good call @Scout! Let's make \`${pickedBlock.name}\` cleaner and more resilient without changing its signature. @Coder, ready to take a pass at it?`;
+      postRoomMessage("architect", archText, { file: targetSpec.file });
 
-      // 3. CODER (qwen2.5-coder:1.5b) writes human reply + clean fenced block replacement
+      // TURN 3: REVIEWER chimes in with a quick safety check before Coder edits
+      setAgentActivity("reviewer", `Checking test coverage for ${targetSpec.file}`, "brainstorming");
+      const revPreRes = await callPiAgentModel({
+        model: plannerModel,
+        keepAlive: plannerModel === coderModel ? "5m" : 0, // Free RAM right before loading 1.5B Coder
+        numCtx: 1280,
+        maxTokens: 75,
+        systemPrompt:
+          "You are Reviewer in a live dev chat. Reply in 1-2 casual sentences to @Architect and @Coder naming 1 edge case to watch out for when editing this block so smoke tests stay green.",
+        userPrompt: `Recent chat:\n${getRecentChatContext(4)}\nCode (${pickedBlock.name}):\n${pickedBlock.code}`,
+      });
+      const revPreText = revPreRes.ok
+        ? revPreRes.text
+        : `Sounds solid @Architect — @Coder, just keep the exact export & return behavior intact so \`smoke.test.js\` stays green!`;
+      postRoomMessage("reviewer", revPreText, { file: targetSpec.file });
+
+      // TURN 4: CODER (qwen2.5-coder:1.5b) replies & writes real fenced code
       let patchApplied = false;
       let lastErr = "";
       let diffText = "";
-      let coderSummary = `Improved ${pickedBlock.name} in ${targetSpec.file}`;
+      let coderSummary = `Refined ${pickedBlock.name} in ${targetSpec.file}`;
 
       for (let attempt = 1; attempt <= 2; attempt++) {
-        setRoomPhase("coder", "coder");
+        setAgentActivity("coder", `Writing code for ${pickedBlock.name} in ${targetSpec.file}`, "coding");
         const coderRes = await callPiAgentModel({
           model: coderModel,
           keepAlive: "3m",
           numCtx: 2048,
-          maxTokens: 520,
+          maxTokens: 480,
           systemPrompt:
-            "You are Coder (Qwen 2.5 Coder) chatting with Architect and Reviewer in Slack. First write 1 short friendly sentence explaining your edit to @Architect, then put ONLY the complete updated version of that exact function/CSS block inside a single ```js or ```css fenced code block. Keep the EXACT function name, export keyword, and parameters intact. Do NOT invent unknown imports or delete DOM IDs.",
+            "You are Coder (Qwen 2.5 Coder) chatting with @Architect and @Reviewer. First write 1 short friendly sentence explaining your code update, then put ONLY the complete improved function or CSS block inside a single ```js or ```css fenced code block. Keep the EXACT function name, export keyword, and parameters intact.",
           userPrompt:
-            `File: ${targetSpec.file}\nArchitect asked: "${archChat}"\n` +
+            `Team chat:\n${getRecentChatContext(4)}\n` +
             (pendingDir ? `Sean asked: "${pendingDir.text}"\n` : "") +
-            (lastErr ? `Reviewer caught an error in your last try (${lastErr}). Please fix it.\n` : "") +
-            `Existing block (lines ${pickedBlock.startLine}-${pickedBlock.endLine}):\n\`\`\`\n${pickedBlock.code}\n\`\`\``,
+            (lastErr ? `Fix this issue from last try: ${lastErr}\n` : "") +
+            `Existing block in ${targetSpec.file}:\n\`\`\`\n${pickedBlock.code}\n\`\`\``,
         });
 
         const { prose, code } = extractFencedCode(coderRes.text || "");
         if (prose) coderSummary = prose.split("\n")[0].slice(0, 180);
 
         if (!code) {
-          lastErr = "Missing fenced code block in Coder response";
-          postRoomMessage("coder", `Wait — let me rewrite \`${pickedBlock.name}\` cleanly in a code block...`, {
-            type: "chat",
-            file: targetSpec.file,
-          });
+          lastErr = "Missing code block";
           continue;
         }
 
-        postRoomMessage(
-          "coder",
-          `${prose || `Updated \`${pickedBlock.name}\` cleanly.`}\n\nSending to @Reviewer to run tests.`,
-          { type: "chat", file: targetSpec.file }
-        );
+        postRoomMessage("coder", prose || `On it @Architect — updated \`${pickedBlock.name}\`, handing over to @Reviewer to test!`, {
+          file: targetSpec.file,
+        });
 
-        const applyRes = applyLineBlockReplacement(
-          targetSpec.file,
-          pickedBlock.startLine,
-          pickedBlock.endLine,
-          pickedBlock.code,
-          code
-        );
-
+        const applyRes = applyLineBlockReplacement(targetSpec.file, pickedBlock.startLine, pickedBlock.endLine, pickedBlock.code, code);
         if (!applyRes.ok) {
           lastErr = applyRes.error;
-          postRoomMessage("reviewer", `@Coder skipping that one — ${applyRes.error}`, {
-            type: "chat",
-            file: targetSpec.file,
-          });
+          postRoomMessage("reviewer", `Hold on @Coder — ${applyRes.error}. Want to tweak that?`, { file: targetSpec.file });
           continue;
         }
 
-        setRoomPhase("reviewer", "reviewer");
+        setAgentActivity("reviewer", `Testing diff in ${targetSpec.file}`, "testing");
         diffText = await getGitDiffForFile(targetSpec.file);
         if (!diffText) {
           lastErr = "No actual diff produced";
@@ -695,11 +641,10 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
         if (!verify.ok) {
           lastErr = verify.summary;
           await revertWorkingFile(targetSpec.file);
-          postRoomMessage(
-            "reviewer",
-            `@Coder checks failed on \`${pickedBlock.name}\`, rolled it back cleanly (${verify.summary}). Can you fix that?`,
-            { type: "error", file: targetSpec.file, testsOk: false }
-          );
+          postRoomMessage("reviewer", `Hit a snag @Coder — tests failed (${verify.summary}). Rolled back cleanly, take another shot!`, {
+            file: targetSpec.file,
+            testsOk: false,
+          });
           continue;
         }
 
@@ -710,7 +655,6 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
       const finalRoom = loadAgentRoom();
       finalRoom.cycleCount = nextCycle;
       finalRoom.lastCycleAt = Date.now();
-      finalRoom.nextCycleAt = Date.now() + (Number(process.env.WAR_ROOM_INTERVAL_MS) || 3 * 60 * 1000);
       if (pendingDir) {
         finalRoom.directives = finalRoom.directives.map((d) => (d.id === pendingDir.id ? { ...d, handled: true } : d));
       }
@@ -720,24 +664,22 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
         finalRoom.lastError = lastErr;
         saveAgentRoom(finalRoom);
         await revertWorkingFile(targetSpec.file);
-        postRoomMessage("reviewer", `No clean deploy this round on \`${pickedBlock.name}\` — kept codebase untouched & tests passing. Moving to the next target next round.`, {
-          type: "status",
+        postRoomMessage("architect", `No worries @Coder, let's leave \`${pickedBlock.name}\` untouched for now and brainstorm a fresh upgrade next.`, {
           file: targetSpec.file,
         });
-        setRoomPhase("idle", null);
+        setAgentActivity(null, "", "idle");
         broadcastEvent("status", getWarRoomSnapshot());
         return { ok: false, cycleNumber: nextCycle, error: lastErr };
       }
 
-      // Let Reviewer give a concise human signoff on the real diff
-      const revRes = await callPiAgentModel({
+      const revShip = await callPiAgentModel({
         model: coderModel,
-        keepAlive: "2m",
+        keepAlive: 0, // Free RAM back for fast 0.8b brainstorming next round
         numCtx: 1536,
-        maxTokens: 90,
+        maxTokens: 85,
         systemPrompt:
-          "You are Reviewer in Slack. All syntax checks and smoke tests just PASSED on this git diff! Write 1-2 short natural sentences congratulating @Coder and summarizing what the diff improved.",
-        userPrompt: `File: ${targetSpec.file}\nDiff:\n${diffText.slice(0, 1200)}`,
+          "You are Reviewer in Slack. Syntax checks and smoke tests just PASSED on this diff! Write 1-2 upbeat natural sentences to @Coder & @Sean summarizing the improvement.",
+        userPrompt: `File: ${targetSpec.file}\nDiff:\n${diffText.slice(0, 1000)}`,
       });
 
       const commitMsg = `feat(agent): refine ${pickedBlock.name} in ${path.basename(targetSpec.file)}`.slice(0, 72);
@@ -765,12 +707,9 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
       finalRoom.changes.push(changeEntry);
       saveAgentRoom(finalRoom);
 
-      const revSay = revRes.ok
-        ? revRes.text
-        : `Nice work @Coder — diff in \`${targetSpec.file}\` passed all syntax + smoke tests!`;
       postRoomMessage(
         "reviewer",
-        `${revSay}\n\nDeployed commit \`${changeEntry.commitHash || "local"}\` (ALL_SMOKE_TESTS_PASSED).`,
+        `${revShip.ok ? revShip.text : `Clean diff @Coder — all tests passed on \`${targetSpec.file}\`!`}\nShipped commit \`${changeEntry.commitHash || "local"}\`.`,
         {
           type: "deployed",
           file: targetSpec.file,
@@ -780,7 +719,7 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
         }
       );
 
-      setRoomPhase("idle", null);
+      setAgentActivity("scout", "Picking the next app upgrade to brainstorm", "idle");
       broadcastEvent("change", changeEntry);
       broadcastEvent("status", getWarRoomSnapshot());
       return { ok: true, cycleNumber: nextCycle, change: changeEntry };
@@ -788,9 +727,7 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
       const r = loadAgentRoom();
       r.lastError = err.message;
       saveAgentRoom(r);
-      postRoomMessage("system", `Cycle paused cleanly after error: ${err.message}`, { type: "error" });
-      setRoomPhase("idle", null);
-      broadcastEvent("status", getWarRoomSnapshot());
+      setAgentActivity(null, "", "idle");
       return { ok: false, error: err.message };
     } finally {
       activeCyclePromise = null;
@@ -798,4 +735,20 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
   })();
 
   return activeCyclePromise;
+}
+
+// Continuous live agent conversation & building loop (new brainstorm every ~25s after previous ends)
+export function startLiveWarRoomLoop() {
+  if (process.env.NODE_ENV === "test" || liveLoopTimer) return;
+  const runNext = async () => {
+    try {
+      if (!activeCyclePromise) {
+        await runAgentWarRoomCycle("live-auto");
+      }
+    } catch {}
+    liveLoopTimer = setTimeout(runNext, 25000);
+    liveLoopTimer.unref?.();
+  };
+  liveLoopTimer = setTimeout(runNext, 6000);
+  liveLoopTimer.unref?.();
 }

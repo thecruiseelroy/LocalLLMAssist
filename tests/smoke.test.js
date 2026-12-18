@@ -205,7 +205,7 @@ try {
   const agentsPage = await fetch(`${base}/agents`);
   assert.equal(agentsPage.status, 200);
   const agentsHtml = await agentsPage.text();
-  assert.ok(agentsHtml.includes("V.E.G.A. MULTI-AGENT WAR ROOM"));
+  assert.ok(agentsHtml.includes("V.E.G.A. LIVE AGENT CHAT ROOM"));
 
   const loginPage = await fetch(`${base}/login`);
   assert.equal(loginPage.status, 200);
