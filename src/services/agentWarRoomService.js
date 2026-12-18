@@ -82,7 +82,7 @@ export const AGENT_PROFILES = {
   coder_beta: { id: "coder_beta", name: "Coder Beta", role: "Qwen Coder (1.5B) • Perf Skeptic", color: "#2dd4bf", badge: "QWEN-CODER", tier: "engineering" },
   coder_gamma: { id: "coder_gamma", name: "Coder Gamma", role: "Gemma 3 (1B) • Calm Verifier", color: "#60a5fa", badge: "GEMMA 3", tier: "engineering" },
   senior: { id: "senior", name: "Senior Reviewer", role: "Gemini API Code Gate", color: "#fb7185", badge: "SENIOR", tier: "engineering" },
-  reviewer: { id: "reviewer", name: "Reviewer", role: "QA & Smoke Tests", color: "#fbbf24", badge: "QA", tier: "qa" },
+  reviewer: { id: "reviewer", name: "Reviewer", role: "QA & Verification", color: "#fbbf24", badge: "QA", tier: "qa" },
   shipper: { id: "shipper", name: "Shipper", role: "Release, Flatten & GitHub", color: "#fb923c", badge: "SHIPPER", tier: "qa" },
   sean: { id: "sean", name: "Sean", role: "Board Chair", color: "#f472b6", badge: "CHAIR", tier: "executive" },
 };
