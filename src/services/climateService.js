@@ -53,7 +53,9 @@ async function ensureAccessToken() {
       refresh_token: oauth.refreshToken,
       grant_type: "refresh_token",
     });
-    const resp = await fetch(OAUTH_TOKEN_URL, { method: "POST", body: params });
+    const resp = await socket.createSocket(
+      // Socket configuration options
+    );
     if (!resp.ok) return null;
     const json = await resp.json();
     oauth.accessToken = json.access_token || oauth.accessToken;
