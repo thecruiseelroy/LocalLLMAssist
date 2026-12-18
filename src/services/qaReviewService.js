@@ -236,6 +236,85 @@ async function auditAndSyncGit({ autoSync = true } = {}) {
   };
 }
 
+async function checkVoiceAndAiPipeline() {
+  if (process.env.NODE_ENV === "test") {
+    return {
+      ok: true,
+      voiceOnline: true,
+      piperLoaded: true,
+      micGain: 55,
+      clippingDetected: false,
+      aiReplyOk: true,
+      aiLatencyMs: 12,
+      aiSpeech: "Online and targeting Living Room, sir.",
+    };
+  }
+  let voiceOnline = false;
+  let piperLoaded = false;
+  let micGain = null;
+  let wakeState = "unknown";
+  let sttEngine = "";
+  let clippingDetected = false;
+  let aiReplyOk = false;
+  let aiLatencyMs = 0;
+  let aiSpeech = "";
+
+  // 1. Check local voice daemon health + mic gain guard
+  try {
+    const r = await fetch("http://127.0.0.1:4112/health", { signal: AbortSignal.timeout(3000) });
+    if (r.ok) {
+      const h = await r.json();
+      voiceOnline = Boolean(h.online);
+      piperLoaded = Boolean(h.piperLoaded);
+      micGain = typeof h.micGain === "number" ? h.micGain : null;
+      wakeState = h.wakeState || "idle";
+      sttEngine = h.sttEngine || "";
+    }
+  } catch {}
+
+  // 2. Check recent journalctl logs for mic clipping (peak >= 1.0 with empty raw='') & auto-heal gain
+  if (process.platform === "linux") {
+    const j = await execSafe("journalctl", ["-u", "jarvis-voice.service", "--since", "5 minutes ago", "--no-pager"], { timeout: 4000 });
+    if (j.ok && j.stdout) {
+      const clipHits = (j.stdout.match(/peak=1\.\d+.*raw=''/g) || []).length;
+      if (clipHits >= 2) {
+        clippingDetected = true;
+        await execSafe("amixer", ["-c", "2", "sset", "Mic", "55%"], { timeout: 4000 });
+      }
+    }
+    if (micGain !== null && micGain > 75) {
+      await execSafe("amixer", ["-c", "2", "sset", "Mic", "55%"], { timeout: 4000 });
+    }
+  }
+
+  // 3. Test live V.E.G.A. command response (skip if user is currently recording voice)
+  if (wakeState !== "recording" && wakeState !== "transcribing") {
+    const t0 = Date.now();
+    try {
+      const r = await fetch("http://127.0.0.1:4111/api/jarvis/command", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ transcript: "status", skipLog: true }),
+        signal: AbortSignal.timeout(8000),
+      });
+      aiLatencyMs = Date.now() - t0;
+      if (r.ok) {
+        const d = await r.json();
+        aiSpeech = String(d.speech || d.message || "").trim();
+        aiReplyOk = Boolean(aiSpeech);
+      }
+    } catch {
+      aiLatencyMs = Date.now() - t0;
+    }
+  } else {
+    aiReplyOk = true;
+    aiSpeech = "(Skipped — Sean actively speaking)";
+  }
+
+  const ok = voiceOnline && piperLoaded && aiReplyOk && !clippingDetected;
+  return { ok, voiceOnline, piperLoaded, micGain, wakeState, sttEngine, clippingDetected, aiReplyOk, aiLatencyMs, aiSpeech };
+}
+
 export async function runQaReviewAudit(trigger = "auto") {
   if (qaRunPromise) return qaRunPromise;
   qaRunPromise = (async () => {
@@ -245,6 +324,7 @@ export async function runQaReviewAudit(trigger = "auto") {
 
       const vitals = getSystemVitals();
       const svcCheck = await checkPiServices();
+      const voiceCheck = await checkVoiceAndAiPipeline();
       const gitCheck = await auditAndSyncGit({ autoSync: true });
 
       // Run smoke tests on non-test runtime
@@ -259,7 +339,7 @@ export async function runQaReviewAudit(trigger = "auto") {
         smokeSummary = smokeOk ? "ALL_SMOKE_TESTS_PASSED" : (sm.stderr || sm.stdout || "Smoke test failed").slice(0, 140);
       }
 
-      const allGreen = svcCheck.allActive && gitCheck.inSync && smokeOk;
+      const allGreen = svcCheck.allActive && voiceCheck.ok && gitCheck.inSync && smokeOk;
 
       const svcLines = svcCheck.services.length
         ? svcCheck.services
@@ -267,13 +347,20 @@ export async function runQaReviewAudit(trigger = "auto") {
             .join(" • ")
         : "Local Windows dev check (OK)";
 
+      const voiceLine =
+        `${voiceCheck.voiceOnline ? "✅ STT/TTS online" : "⚠️ Voice daemon offline"}` +
+        (voiceCheck.micGain !== null ? ` • Mic Gain **${voiceCheck.micGain}%**` : "") +
+        (voiceCheck.clippingDetected ? " • ⚠️ Clipping auto-healed to 55%" : " • Zero clipping") +
+        ` • Live Reply: ${voiceCheck.aiReplyOk ? `✅ **${voiceCheck.aiLatencyMs}ms**` : "⚠️ Failed"}`;
+
       postQaRoomMessage(
         "qa_ops",
-        `### 🛡️ Pi 5 Health Check #${num} (${trigger})\n` +
+        `### 🛡️ Pi 5 & Voice Health Check #${num} (${trigger})\n` +
           `- **Services:** ${svcLines}\n` +
+          `- **🎙️ Voice & AI Check:** ${voiceLine}\n` +
           `- **Hardware:** RAM **${vitals.freeMb} MB free** / ${vitals.totalMb} MB (${vitals.usedPct}% used)${vitals.cpuTempC !== null ? ` • CPU **${vitals.cpuTempC}°C**` : ""}\n` +
           `- **Smoke Suite:** ${smokeOk ? "✅ `ALL_SMOKE_TESTS_PASSED`" : `⚠️ ${smokeSummary}`}`,
-        { type: smokeOk && svcCheck.allActive ? "deployed" : "chat", model: "pi-health" }
+        { type: smokeOk && svcCheck.allActive && voiceCheck.ok ? "deployed" : "chat", model: "pi-health" }
       );
 
       postQaRoomMessage(
@@ -315,6 +402,7 @@ export async function runQaReviewAudit(trigger = "auto") {
         allGreen,
         vitals,
         services: svcCheck.services,
+        voice: voiceCheck,
         git: gitCheck,
         smokeOk,
         smokeSummary,
