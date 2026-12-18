@@ -480,7 +480,28 @@ export async function dispatchJarvisAction(actObj) {
 export async function runJarvisCommand(query, opts = {}) {
   globalThis.__vegaYieldWarRoom?.(true);
   try {
-    return await runJarvisCommandInner(query, opts);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), opts.timeoutMs ?? 10000);
+    const combinedSignal = opts.signal
+      ? AbortSignal.any([opts.signal, controller.signal])
+      : controller.signal;
+
+    const mergedOpts = {
+      dynamicReasoning: true,
+      ...opts,
+      signal: combinedSignal,
+    };
+
+    try {
+      return await runJarvisCommandInner(query, mergedOpts);
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  } catch (error) {
+    if (error?.name === 'AbortError') {
+      return { text: "Local AI response timed out. Please try again.", error: "TIMEOUT" };
+    }
+    return { text: `Failed to process command: ${error?.message || 'Unknown error'}`, error };
   } finally {
     globalThis.__vegaYieldWarRoom?.(false);
   }
