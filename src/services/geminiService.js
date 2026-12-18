@@ -219,16 +219,31 @@ function sanitizeSpeech(text, fallback = "Done.") {
 const QUESTION_PREFIX_RE = /^(?:what|who|whose|whom|why|how|when|where|which|explain|tell me about|define|describe|is there|are there|do you know|search|google|look up)\b/;
 const APP_TRIGGER_RE = /(?:^(?:youtube|prime video|netflix|disney(?:\s+plus|\+)?|spotify|plex|steam(?:\s+link)?)$|\b(?:open|launch|start|put on|load|play)\s+(?:the\s+)?(?:youtube|prime(?:\s+video)?|netflix|disney(?:\s+plus|\+)?|spotify|plex|steam(?:\s+link)?)\b)/;
 
+const DEVICE_DOMAIN_RES = [
+  /\b(?:turn|switch|set|dim|brighten|lights?|lamps?|bulbs?|mood lighting|movie mode|nightlight)\b.*\b(?:lights?|lamps?|bulbs?|brightness|on|off|%|percent|mode|nightlight)\b/,
+  /\b(?:thermostat|temperature|warmer|cooler|away eco|sleep routine|morning warmup)\b/,
+  /\b(?:turn off|turn on|power off|power on|switch to)\b.*\b(?:tv|samsung|ember|fire tv)\b/,
+  /\b(?:volume|mute|unmute|louder|quieter)\b/
+];
+
 function hasMultipleDeviceDomains(lowerQ) {
-  if (QUESTION_PREFIX_RE.test(lowerQ.trim())) return false;
-  const domains = [
-    /\b(?:turn|switch|set|dim|brighten|lights?|lamps?|bulbs?|mood lighting|movie mode|nightlight)\b.*\b(?:lights?|lamps?|bulbs?|brightness|on|off|%|percent|mode|nightlight)\b/.test(lowerQ),
-    /\b(?:thermostat|temperature|warmer|cooler|away eco|sleep routine|morning warmup)\b/.test(lowerQ),
-    /\b(?:turn off|turn on|power off|power on|switch to)\b.*\b(?:tv|samsung|ember|fire tv)\b/.test(lowerQ),
-    /\b(?:volume|mute|unmute|louder|quieter)\b/.test(lowerQ),
-    APP_TRIGGER_RE.test(lowerQ),
-  ].filter(Boolean).length;
-  return domains >= 2 && /\b(and|then|also)\b|,/.test(lowerQ);
+  const trimmed = lowerQ.trim();
+  if (QUESTION_PREFIX_RE.test(trimmed)) return false;
+  if (!/\b(and|then|also)\b|,/.test(trimmed)) return false;
+
+  let count = 0;
+  for (let i = 0; i < DEVICE_DOMAIN_RES.length; i++) {
+    if (DEVICE_DOMAIN_RES[i].test(trimmed)) {
+      count++;
+      if (count >= 2) return true;
+    }
+  }
+
+  if (APP_TRIGGER_RE.test(trimmed)) {
+    count++;
+  }
+
+  return count >= 2;
 }
 
 function parseMultiDeterministic(query) {
