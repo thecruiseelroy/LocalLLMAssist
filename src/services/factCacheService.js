@@ -47,14 +47,17 @@ export function classifyFactTtlMs(query) {
     "bitcoin", "btc", "stock", "share", "price", "ethereum", "crypto", "exchange rate",
     "weather", "forecast", "temperature", "right now", "live score", "score",
   ];
-  if (fastKeywords.some((kw) => lower.includes(kw))) {
-    return 10 * 60 * 1000; // 10 minutes
-  }
   const newsKeywords = [
     "news", "headlines", "latest", "happening", "events", "today", "yesterday", "won", "winner", "recent", "recently",
   ];
+  if (fastKeywords.some((kw) => lower.includes(kw))) {
+    return 10 * 60 * 1000; // 10 minutes
+  }
   if (newsKeywords.some((kw) => lower.includes(kw))) {
     return 90 * 60 * 1000; // 90 minutes
+  }
+  if (lower.includes("live") || lower.includes("recent")) {
+    return 90 * 60 * 1000; // 90 minutes for live/recent news
   }
   return 7 * 24 * 60 * 60 * 1000; // 7 days for officeholders / current factual roles
 }
