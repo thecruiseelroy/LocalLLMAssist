@@ -156,14 +156,30 @@ async function callOllamaChat(ollamaUrl, model, systemPrompt, userPrompt, opts =
   return { ok: false, error: "Ollama request failed" };
 }
 
+let prewarmInProgress = null;
+
 export async function prewarmOllama() {
   const s = store.get();
   if ((s.settings.aiProvider || "ollama") !== "ollama") return;
+  if (prewarmInProgress) return prewarmInProgress;
+
   const ollamaUrl = s.settings.ollamaUrl || DEFAULT_OLLAMA_URL;
   const ollamaModel = s.settings.ollamaModel || DEFAULT_OLLAMA_MODEL;
-  try {
-    await callOllamaChat(ollamaUrl, ollamaModel, "Reply OK.", "ping", { maxTokens: 4, jsonMode: false });
-  } catch {}
+
+  prewarmInProgress = new Promise((resolve) => {
+    const defer = typeof setImmediate === "function" ? setImmediate : (fn) => setTimeout(fn, 0);
+    defer(async () => {
+      try {
+        await callOllamaChat(ollamaUrl, ollamaModel, "Reply OK.", "ping", { maxTokens: 4, jsonMode: false });
+      } catch {
+      } finally {
+        prewarmInProgress = null;
+        resolve();
+      }
+    });
+  });
+
+  return prewarmInProgress;
 }
 
 function cleanJsonText(raw) {
