@@ -69,6 +69,7 @@ export const EDITABLE_TARGETS = [
 ];
 
 export const AGENT_PROFILES = {
+  manager: { id: "manager", name: "Manager", role: "Delivery & QA Manager", color: "#06b6d4", badge: "MANAGER" },
   scout: { id: "scout", name: "Scout", role: "App Researcher", color: "#38bdf8", badge: "SCOUT" },
   architect: { id: "architect", name: "Architect", role: "Tech Lead", color: "#a78bfa", badge: "ARCHITECT" },
   coder: { id: "coder", name: "Coder Squad", role: "3-Model Local Dev Team", color: "#34d399", badge: "CODERS" },
@@ -212,7 +213,8 @@ export function loadAgentRoom() {
     currentPhase: "brainstorming",
     activeAgent: null,
     agentWork: {
-      scout: "Scanning V.E.G.A. files for ideas",
+      manager: "Checking in on Moonshot queue & keeping squad on track",
+      scout: "Standing by (paused while Moonshot tasks are queued)",
       architect: "Planning the next app upgrade",
       coder_alpha: "Ready in #coders-private-room (Qwen 3.5)",
       coder_beta: "Ready in #coders-private-room (Qwen Coder)",
@@ -1153,66 +1155,69 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
       }
       const pickedBlock = blocks[nextCycle % blocks.length];
 
-      // TURN 1: SCOUT googles best practices via SearXNG & kicks off a lively brainstorm in chat
-      setAgentActivity("scout", `Googling ideas & inspecting ${targetSpec.file}`, "brainstorming");
-      const webQuery = combinedDir
-        ? `Raspberry Pi 5 inch touchscreen always on AI voice assistant ${targetSpec.area}`
-        : `Raspberry Pi always on AI assistant ${targetSpec.area} best practices`;
-      const sr = await searchSearxng(webQuery, searxngUrl);
-      const webTip = (sr.snippets || []).slice(0, 2).join(" | ");
+      let scoutText = "";
+      let archText = "";
 
-      const scoutRes = await callPiAgentModel({
-        model: plannerModel,
-        keepAlive: "8m",
-        numCtx: 4096,
-        maxTokens: 1024,
-        systemPrompt:
-          "You are Scout in a lively dev team chat room building V.E.G.A. (Sean's Raspberry Pi 5-inch touch screen AI). Format your reply like ChatGPT so it's super scannable: start with 1 punchy bold headline, then 2-3 short bullet points with **bold lead-ins** (Finding, Proposal, Next Step) tagging @Architect & @Coder. No walls of text, no JSON.",
-        userPrompt:
-          `Recent chat:\n${getRecentChatContext(4) || "(fresh standup)"}\n` +
-          `Company bonus insight: ${buildWinningIdeasContext()}\n` +
-          (combinedDir ? `Sean's priorities: ${combinedDir}\n` : "") +
-          (webTip ? `Web search findings: ${webTip.slice(0, 220)}\n` : "") +
-          `Looking at ${targetSpec.file} -> ${pickedBlock.name}:\n${pickedBlock.code}`,
-      });
-      const scoutText = scoutRes.ok
-        ? scoutRes.text
-        : `Hey @Architect @Coder, just researched ${targetSpec.area} and looked at \`${pickedBlock.name}\` in \`${targetSpec.file}\` — let's upgrade this for Sean!`;
-      postRoomMessage("scout", scoutText, { file: targetSpec.file });
+      if (activeTask) {
+        // SKIP Scout Googling! Manager steps in, keeps everyone focused on the Moonshot task, and hands it straight to the Coders!
+        setAgentActivity("scout", "Paused — Moonshot task queue has priority", "idle");
+        setAgentActivity("manager", `Checking in & assigning ${activeTask.title} to Coder Squad`, "brainstorming");
+        const remainingCount = roomTasks.filter((t) => t.status !== "done").length;
+        const docRef = activeTask.docUrl ? ` ([Proposal Doc](${activeTask.docUrl}))` : "";
+        const managerKickoff =
+          `### 📋 Manager Check-In: Executing **${activeTask.title}**${docRef}\n` +
+          `- **Queue Status:** **${remainingCount}** Moonshot/priority tasks queued — pausing @Scout's web Googling so we ship real backlog work!\n` +
+          `- **Assignment:** @Coder Alpha, @Coder Beta & @Coder Gamma — implement the lean Pi 5 upgrade in \`${targetSpec.file}\` (\`${pickedBlock.name}\`) right now.\n` +
+          `- **Goal:** ${activeTask.notes || combinedDir || "Build clean, tested v1 and pass to @Senior → @Reviewer → @Shipper."}`;
+        postRoomMessage("manager", managerKickoff, { file: targetSpec.file });
+        postCoderRoomMessage("manager", managerKickoff, { file: targetSpec.file, model: "manager-dispatch" });
+        scoutText = activeTask.title;
+        archText = `Manager Priority Task: ${activeTask.title}. ${activeTask.notes || ""}`;
+      } else {
+        // Only let Scout research if the Moonshot / Sean task queue is completely empty!
+        setAgentActivity("scout", `Googling ideas & inspecting ${targetSpec.file}`, "brainstorming");
+        const webQuery = combinedDir
+          ? `Raspberry Pi 5 inch touchscreen always on AI voice assistant ${targetSpec.area}`
+          : `Raspberry Pi always on AI assistant ${targetSpec.area} best practices`;
+        const sr = await searchSearxng(webQuery, searxngUrl);
+        const webTip = (sr.snippets || []).slice(0, 2).join(" | ");
 
-      // TURN 2: ARCHITECT discusses with Scout & hands task to the 3-Coder Private Room
-      setAgentActivity("architect", `Designing plan for ${pickedBlock.name}`, "brainstorming");
-      const archRes = await callPiAgentModel({
-        model: plannerModel,
-        keepAlive: "5m",
-        numCtx: 4096,
-        maxTokens: 1024,
-        systemPrompt:
-          "You are Architect replying to @Scout in a live dev chat. Don't be a yes-man — challenge Scout if the idea is minor or risky. Write in scannable ChatGPT-style Markdown: 1 crisp lead sentence + 2-3 short bullet points (**Scope**, **Watch Out**, **Handoff** to @Coder Alpha, @Coder Beta & @Coder Gamma in #coders-private-room).",
-        userPrompt:
-          `Recent chat:\n${getRecentChatContext(4)}\n` +
-          `Target: ${targetSpec.file} (${pickedBlock.name})\n${pickedBlock.code}`,
-      });
-      const archText = archRes.ok
-        ? archRes.text
-        : `Good call @Scout! Sending \`${pickedBlock.name}\` over to our 3-coder squad in \`#coders-private-room\` to hash out the cleanest implementation.`;
-      postRoomMessage("architect", archText, { file: targetSpec.file });
+        const scoutRes = await callPiAgentModel({
+          model: plannerModel,
+          keepAlive: "5m",
+          numCtx: 2048,
+          maxTokens: 600,
+          systemPrompt:
+            "You are Scout in a lively dev team chat room building V.E.G.A. Format your reply like ChatGPT: 1 punchy bold headline + 2-3 short bullet points with **bold lead-ins** tagging @Architect & @Coder. No walls of text.",
+          userPrompt:
+            `Recent chat:\n${getRecentChatContext(4) || "(fresh standup)"}\n` +
+            `Company bonus insight: ${buildWinningIdeasContext()}\n` +
+            (combinedDir ? `Sean's priorities: ${combinedDir}\n` : "") +
+            (webTip ? `Web search findings: ${webTip.slice(0, 220)}\n` : "") +
+            `Looking at ${targetSpec.file} -> ${pickedBlock.name}:\n${pickedBlock.code}`,
+        });
+        scoutText = scoutRes.ok
+          ? scoutRes.text
+          : `Hey @Architect @Coder, looked at \`${pickedBlock.name}\` in \`${targetSpec.file}\` — let's upgrade this for Sean!`;
+        postRoomMessage("scout", scoutText, { file: targetSpec.file });
 
-      // TURN 3: REVIEWER chimes in with a quick safety check before the 3 coders start
-      setAgentActivity("reviewer", `Checking test coverage for ${targetSpec.file}`, "brainstorming");
-      const revPreRes = await callPiAgentModel({
-        model: plannerModel,
-        keepAlive: 0, // Free RAM right before 3-coder squad starts
-        numCtx: 4096,
-        maxTokens: 768,
-        systemPrompt:
-          "You are Reviewer in a live dev chat. Reply to @Architect and the coder squad using 2 short scannable bullet points (**Edge Case** and **Test Guardrail**) so smoke tests stay green.",
-        userPrompt: `Recent chat:\n${getRecentChatContext(4)}\nCode (${pickedBlock.name}):\n${pickedBlock.code}`,
-      });
-      const revPreText = revPreRes.ok
-        ? revPreRes.text
-        : `Sounds solid @Architect — squad, keep the exact export & return behavior intact so \`smoke.test.js\` stays green!`;
-      postRoomMessage("reviewer", revPreText, { file: targetSpec.file });
+        setAgentActivity("architect", `Designing plan for ${pickedBlock.name}`, "brainstorming");
+        const archRes = await callPiAgentModel({
+          model: plannerModel,
+          keepAlive: 0,
+          numCtx: 2048,
+          maxTokens: 600,
+          systemPrompt:
+            "You are Architect replying to @Scout in a live dev chat. Write in scannable ChatGPT-style Markdown: 1 crisp lead sentence + 2 short bullet points (**Scope**, **Handoff** to @Coder Alpha, @Coder Beta & @Coder Gamma in #coders-private-room).",
+          userPrompt:
+            `Recent chat:\n${getRecentChatContext(4)}\n` +
+            `Target: ${targetSpec.file} (${pickedBlock.name})\n${pickedBlock.code}`,
+        });
+        archText = archRes.ok
+          ? archRes.text
+          : `Sending \`${pickedBlock.name}\` over to our 3-coder squad in \`#coders-private-room\` to implement cleanly.`;
+        postRoomMessage("architect", archText, { file: targetSpec.file });
+      }
 
       // TURN 4: 3-CODER PRIVATE DEV ROOM (#coders-private-room)
       // Three distinct local models (Qwen 3.5 2B, Qwen 2.5 Coder 1.5B, Gemma 3 1B) brainstorm & refine until code is ready!
@@ -1415,31 +1420,23 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
         finalRoom.totalFailed = (finalRoom.totalFailed || 0) + 1;
         finalRoom.lastError = lastErr;
         saveAgentRoom(finalRoom);
-        recordIdeaOutcome({ ideaType, succeeded: false, title: `Refined ${pickedBlock.name}` });
+        recordIdeaOutcome({ ideaType, succeeded: false, title: activeTask?.title || `Refined ${pickedBlock.name}` });
         await revertWorkingFile(targetSpec.file);
-        postRoomMessage("architect", `No worries @Coder, let's leave \`${pickedBlock.name}\` untouched for now and brainstorm a fresh upgrade next.`, {
-          file: targetSpec.file,
-        });
-        setAgentActivity(null, "", "idle");
+        postRoomMessage(
+          "manager",
+          `### ⚠️ Manager Check-In: Unblocking **${activeTask?.title || pickedBlock.name}**\n- **Blocker Caught:** \`${lastErr || "No clean diff produced"}\`\n- **Action:** Kept \`${targetSpec.file}\` clean and re-assigning the squad to nail this cleanly on the next pass.`,
+          { file: targetSpec.file }
+        );
+        setAgentActivity("manager", "Re-queuing blocked task for next clean pass", "idle");
         broadcastEvent("status", getWarRoomSnapshot());
         return { ok: false, cycleNumber: nextCycle, error: lastErr };
       }
 
-      // TURN 5: REVIEWER signs off on QA & hands off to SHIPPER
-      const revApprove = await callPiAgentModel({
-        model: coderModel,
-        keepAlive: 0, // Free RAM back for fast 0.8b brainstorming next round
-        numCtx: 1536,
-        maxTokens: 80,
-        systemPrompt:
-          "You are Reviewer (QA) in Slack. Syntax checks and smoke tests just PASSED on this diff! Write 1-2 upbeat sentences to @Coder approving the diff and handing it off to @Shipper to commit and push to GitHub.",
-        userPrompt: `File: ${targetSpec.file}\nDiff:\n${diffText.slice(0, 1000)}`,
-      });
+      // TURN 5: MANAGER & REVIEWER sign off on QA & pass finished result straight to SHIPPER!
+      setAgentActivity("manager", `Auditing finished work & handing off to Shipper`, "testing");
       postRoomMessage(
-        "reviewer",
-        revApprove.ok
-          ? revApprove.text
-          : `Clean diff @Coder — syntax checks & smoke tests all passed on \`${targetSpec.file}\`! Handing over to @Shipper to commit & push.`,
+        "manager",
+        `### ✅ Manager QA Check-In: Approved for Shipping!\n- **Verified:** @Coder Squad finished \`${pickedBlock.name}\` in \`${targetSpec.file}\` for **${activeTask?.title || targetSpec.area}**.\n- **Quality Gate:** @Senior approved + @Reviewer confirmed all syntax checks & smoke tests **GREEN**.\n- **Handoff:** Passing finished result straight to @Shipper to auto-commit, push & distribute equal Co-Op bonuses!`,
         {
           type: "chat",
           file: targetSpec.file,

@@ -143,7 +143,7 @@ function renderInlineMarkdown(text) {
   out = out.replace(/(^|[^_\w])_([^_\n]+)_(?!_)/g, "$1<em>$2</em>");
   // @Mentions
   out = out.replace(
-    /(^|\s)(@(?:Scout|Architect|Coder(?:\s+(?:Alpha|Beta|Gamma))?|Senior|Reviewer|Shipper|Nova|Orion|Lyra|Sean))/gi,
+    /(^|\s)(@(?:Manager|Scout|Architect|Coder(?:\s+(?:Alpha|Beta|Gamma))?|Senior|Reviewer|Shipper|Nova|Orion|Lyra|Sean))/gi,
     '$1<span class="md-mention">$2</span>'
   );
   // Restore code pills

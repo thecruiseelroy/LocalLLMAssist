@@ -11,6 +11,7 @@ const REWARDS_FILE = path.join(DATA_DIR, "agentRewards.json");
 export const COOP_EQUAL_BASE_SALARY = 150000;
 
 export const AGENT_COMP_TABLE = {
+  manager: { id: "manager", name: "Manager", role: "Delivery & QA Manager", color: "#06b6d4", baseSalary: COOP_EQUAL_BASE_SALARY },
   scout: { id: "scout", name: "Scout", role: "App Researcher", color: "#38bdf8", baseSalary: COOP_EQUAL_BASE_SALARY },
   architect: { id: "architect", name: "Architect", role: "Tech Lead", color: "#a78bfa", baseSalary: COOP_EQUAL_BASE_SALARY },
   coder_alpha: { id: "coder_alpha", name: "Coder Alpha", role: "Lead Dev • Qwen 3.5", color: "#34d399", baseSalary: COOP_EQUAL_BASE_SALARY },
