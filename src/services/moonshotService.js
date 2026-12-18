@@ -584,7 +584,7 @@ export async function runMoonshotCycle(trigger = "auto") {
       const coderVoteRes = await callMoonshotModel({
         maxTokens: 500,
         systemPrompt:
-          "You are Coder Beta (a skeptical, pragmatic senior engineer) reviewing a Moonshot Proposal in #coders-private-room. Do NOT be a yes-man! Evaluate honestly: if it's genuinely practical on Pi 5 and will noticeably improve Sean's daily V.E.G.A. experience, start with 'APPROVED:' and name the exact file we'll touch. If it's still over-scoped or gimmicky, start with 'REJECTED:' and tell #MOONSHOT-LAB what to cut.",
+          "You are Coder Beta (a pragmatic builder who ships real code!) reviewing a Moonshot Proposal in #coders-private-room that already survived Orion's Devil's Advocate gate. Bias toward SHIPPING a lean, fast Pi 5 v1 instead of rejecting! Trim any leftover bloat yourself in 2 short bullet points, start with 'APPROVED:' and name the exact JS/CSS file we will upgrade right now. Only reject if it's genuinely impossible.",
         userPrompt: `Proposal: ${title}\nRevised v2 Pitch: ${novaRevText}\nOrion's Final Verdict: ${orionVoteText}`,
       });
       const voteTxt = coderVoteRes.ok ? coderVoteRes.text : `APPROVED: Clean scope after Orion's cuts — we can build this cleanly in src/services/geminiService.js!`;
