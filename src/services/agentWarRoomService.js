@@ -346,9 +346,34 @@ export function applyExactPatchToFile(relFile, targetExact, replacement) {
   return { ok: true };
 }
 
+function checkCssSanity() {
+  try {
+    const css = fs.readFileSync(path.join(ROOT_DIR, "public", "styles.css"), "utf8");
+    if (/\b(function|const|let|var)\s+[a-zA-Z_$]|document\.|=>|^\s*\/\//m.test(css)) {
+      return { ok: false, error: "JavaScript syntax detected inside public/styles.css" };
+    }
+    if (!/html,\s*body\s*\{[\s\S]*?background\s*:/i.test(css)) {
+      return { ok: false, error: "public/styles.css missing html, body background rule" };
+    }
+    const opens = (css.match(/\{/g) || []).length;
+    const closes = (css.match(/\}/g) || []).length;
+    if (opens !== closes || opens < 5) {
+      return { ok: false, error: `Unbalanced CSS braces ({=${opens}, }=${closes})` };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+}
+
 async function runVerificationSuite() {
   const details = [];
   let ok = true;
+  const cssCheck = checkCssSanity();
+  if (!cssCheck.ok) {
+    ok = false;
+    details.push(`CSS check failed: ${cssCheck.error}`);
+  }
   const jsCheckTargets = [
     "src/server.js",
     "src/store.js",
