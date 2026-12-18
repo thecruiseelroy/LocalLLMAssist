@@ -63,8 +63,8 @@ def make_vad(min_silence=0.45, threshold=0.42):
     cfg.sample_rate = SAMPLE_RATE
     return sherpa_onnx.VoiceActivityDetector(cfg, buffer_size_in_seconds=30)
 
-vad_ptt = make_vad(min_silence=0.45, threshold=0.35)
-vad_wake = make_vad(min_silence=0.45, threshold=0.48)
+vad_ptt = make_vad(min_silence=0.60, threshold=0.35)
+vad_wake = make_vad(min_silence=0.55, threshold=0.46)
 
 piper_voice = None
 if os.path.exists(PIPER_MODEL_PATH):
@@ -81,7 +81,7 @@ class VoiceState:
         self.mic_restart = threading.Event()
         self.mic_device = MIC_DEVICE
         self.cam_device = CAM_DEVICE
-        self.mic_gain_pct = 86
+        self.mic_gain_pct = 55
         self.manual_sink_override = False
         self.last_usb_sink_seen = set()
         self.tts_until = 0.0
