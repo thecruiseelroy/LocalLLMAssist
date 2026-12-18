@@ -1,5 +1,6 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -400,6 +401,53 @@ export function postCoderRoomMessage(agentId, text, extra = {}) {
   saveAgentRoom(room);
   broadcastEvent("coder_message", msg);
   return msg;
+}
+
+export function checkPiResourceGovernor() {
+  const MIN_AVAILABLE_MB = Number(process.env.PI_MIN_AVAILABLE_MB || 900);
+  const MAX_CPU_TEMP_C = Number(process.env.PI_MAX_CPU_TEMP_C || 75);
+  let availableMb = Math.round(os.freemem() / 1048576);
+  let cpuTempC = null;
+
+  if (process.platform === "linux") {
+    try {
+      const meminfo = fs.readFileSync("/proc/meminfo", "utf8");
+      const m = meminfo.match(/^MemAvailable:\s+(\d+)\s+kB/m);
+      if (m) availableMb = Math.round(Number(m[1]) / 1024);
+    } catch {}
+    try {
+      const raw = fs.readFileSync("/sys/class/thermal/thermal_zone0/temp", "utf8").trim();
+      cpuTempC = Math.round((Number(raw) / 1000) * 10) / 10;
+    } catch {}
+  }
+
+  const lowRam = process.platform === "linux" && availableMb < MIN_AVAILABLE_MB;
+  const hotCpu = cpuTempC !== null && cpuTempC >= MAX_CPU_TEMP_C;
+  const throttled = lowRam || hotCpu;
+  const reason = lowRam
+    ? `Low available RAM (${availableMb} MB < ${MIN_AVAILABLE_MB} MB)`
+    : hotCpu
+      ? `High Pi 5 CPU temp (${cpuTempC}°C >= ${MAX_CPU_TEMP_C}°C)`
+      : "Healthy";
+  return { availableMb, cpuTempC, minAvailableMb: MIN_AVAILABLE_MB, maxCpuTempC: MAX_CPU_TEMP_C, throttled, reason };
+}
+
+function scheduleSafeAutoReload(targetFile, commitHash = "HEAD") {
+  if (process.env.NODE_ENV === "test" || process.platform !== "linux") return false;
+  if (!String(targetFile || "").startsWith("src/")) return false;
+  const scriptPath = path.join(ROOT_DIR, "scripts", "safe-reload.sh");
+  if (!fs.existsSync(scriptPath)) return false;
+  setTimeout(() => {
+    try {
+      const child = spawn("/bin/bash", [scriptPath, String(commitHash || "HEAD")], {
+        cwd: ROOT_DIR,
+        detached: true,
+        stdio: "ignore",
+      });
+      child.unref();
+    } catch {}
+  }, 2500);
+  return true;
 }
 
 function getCoderSquadModels() {
@@ -1119,6 +1167,7 @@ export function getWarRoomSnapshot() {
     plannerModel: getPlannerModel(),
     seniorModel: getSeniorReviewerModel(),
     seniorConfigured: Boolean(getGeminiApiKey()),
+    governor: checkPiResourceGovernor(),
   };
 }
 
@@ -1255,8 +1304,10 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
         let code = "";
         let summaryProse = "";
         let usedModels = `${squad.alpha} + ${squad.beta} + ${squad.gamma}`;
+        const gov = checkPiResourceGovernor();
+        const useCloudOffload = attempt === 2 || (gov.throttled && Boolean(getGeminiApiKey()));
 
-        if (attempt === 1) {
+        if (!useCloudOffload) {
           // 4a. Coder Alpha (Qwen 3 1.7B — Pi 5 RAM-safe) proposes Draft 1 in #coders-private-room
           setAgentActivity("coder_alpha", `Drafting ${pickedBlock.name} (${squad.alpha}) in #coders-private-room`, "coding");
           const alphaRes = await callPiAgentModel({
@@ -1330,8 +1381,11 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
             { file: targetSpec.file, model: gammaRes.model || squad.gamma }
           );
         } else {
-          // Attempt 2: Fast cloud-assisted synthesis so queued tasks ALWAYS finish cleanly without Pi RAM stalls!
-          setAgentActivity("coder_gamma", `Finalizing clean patch for ${pickedBlock.name} (Attempt 2)`, "coding");
+          // Smart Pi 5 RAM/Thermal Governor OR Attempt 2: offload cleanly to Gemini Flash (0 MB Pi RAM!)
+          const offloadNote = gov.throttled
+            ? `🌡️ **Pi 5 Governor Active (${gov.reason})** — offloading \`${pickedBlock.name}\` to Gemini Flash so Sean's Pi stays 100% snappy!`
+            : `Fixing \`${lastErr || "previous attempt"}\` cleanly via fast Gemini synthesis!`;
+          setAgentActivity("coder_gamma", gov.throttled ? `Governor offload (${gov.reason})` : `Finalizing clean patch for ${pickedBlock.name} (Attempt 2)`, "coding");
           const assistRes = await callGeminiCoderAssist({
             file: targetSpec.file,
             blockName: pickedBlock.name,
@@ -1342,11 +1396,10 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
           const assistParsed = extractFencedCode(assistRes.text || "");
           code = assistParsed.code || "";
           summaryProse = assistParsed.prose || `Refined ${pickedBlock.name} cleanly for ${activeTask?.title || targetSpec.area}`;
-          usedModels = `${squad.alpha} + ${squad.beta} + ${assistRes.model || "gemini-assist"}`;
+          usedModels = gov.throttled ? `governor-offload (${assistRes.model || "gemini"})` : `${squad.alpha} + ${squad.beta} + ${assistRes.model || "gemini-assist"}`;
           postCoderRoomMessage(
             "coder_gamma",
-            (assistParsed.prose || `@Coder Alpha @Coder Beta fixed "${lastErr}" — sending clean final patch to @Senior!`) +
-              (code ? `\n\`\`\`\n${code}\n\`\`\`` : ""),
+            `${offloadNote}\n${assistParsed.prose || ""}` + (code ? `\n\`\`\`\n${code}\n\`\`\`` : ""),
             { file: targetSpec.file, model: assistRes.model || "assist" }
           );
         }
@@ -1536,9 +1589,14 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
         ? `\n- **🎉 5-SHIP MILESTONE (#${coopRes.shipNumber} Ships!):** **+$1,000 equal Co-Op dividend** to every single member (**$${coopRes.milestoneTotal.toLocaleString()}**)!`
         : `\n- **🚢 Ship Progress:** **#${coopRes.shipNumber}** (next **$1,000/member** Co-Op dividend in **${Math.max(1, 5 - (coopRes.shipNumber % 5))}** ships)`;
 
+      const willAutoReload = scheduleSafeAutoReload(targetSpec.file, changeEntry.commitHash || "HEAD");
+      const reloadLine = willAutoReload
+        ? `\n- **🔄 Live Auto-Reload:** Gracefully restarting \`jarvis-hub\` in 2.5s (with automatic rollback if \`/health\` fails).`
+        : "";
+
       postRoomMessage(
         "shipper",
-        `### ✅ Auto-Shipped \`${changeEntry.commitHash || "local"}\` for \`${targetSpec.file}\`\n- **Release:** ${ghStatus}${sgStatus}${flatNote ? `\n- **History:** ${flatNote.trim()}` : ""}\n- **🤝 Equal Co-Op Task Bonus:** **+$${coopRes.perMember.toLocaleString()}** paid equally to all **${coopRes.memberCount}** team members (**$${coopRes.totalPaid.toLocaleString()}** total, Morale: **${coopRes.teamHappiness}%**)${milestoneLine}`,
+        `### ✅ Auto-Shipped \`${changeEntry.commitHash || "local"}\` for \`${targetSpec.file}\`\n- **Release:** ${ghStatus}${sgStatus}${flatNote ? `\n- **History:** ${flatNote.trim()}` : ""}\n- **🤝 Equal Co-Op Task Bonus:** **+$${coopRes.perMember.toLocaleString()}** paid equally to all **${coopRes.memberCount}** team members (**$${coopRes.totalPaid.toLocaleString()}** total, Morale: **${coopRes.teamHappiness}%**)${milestoneLine}${reloadLine}`,
         {
           type: "deployed",
           file: targetSpec.file,
