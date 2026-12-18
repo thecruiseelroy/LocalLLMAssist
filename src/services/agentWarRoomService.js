@@ -122,6 +122,22 @@ export function subscribeAgentRoom(fn) {
   return () => listeners.delete(fn);
 }
 
+export function isUserVoicePriorityActive() {
+  return Boolean(userQueryActive || Date.now() < userPriorityUntil);
+}
+
+export function enqueueWarRoomDirective(text) {
+  const clean = String(text || "").trim();
+  if (!clean) return;
+  const room = loadAgentRoom();
+  room.directives.push({ id: `dir-${Date.now()}`, text: clean, ts: new Date().toISOString(), handled: false });
+  saveAgentRoom(room);
+}
+
+export function broadcastRoomEvent(event, payload) {
+  broadcastEvent(event, payload);
+}
+
 function broadcastEvent(event, payload) {
   const frame = JSON.stringify({ event, payload, ts: Date.now() });
   for (const fn of listeners) {

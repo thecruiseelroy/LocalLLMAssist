@@ -108,6 +108,28 @@
     .d-add { color: #4ade80; }
     .d-del { color: #f87171; }
     .d-hdr { color: #60a5fa; }
+    .msg.party { border-color: #e879f9; background: linear-gradient(135deg, rgba(168, 85, 247, 0.22), rgba(14, 165, 233, 0.18)); }
+    .party-overlay {
+      position: fixed; inset: 0; z-index: 9999; pointer-events: none;
+      display: none; align-items: center; justify-content: center;
+      background: radial-gradient(circle, rgba(168, 85, 247, 0.28), rgba(5, 10, 16, 0.72));
+    }
+    .party-overlay.show { display: flex; }
+    .party-card {
+      pointer-events: auto; text-align: center; padding: 26px 34px; border-radius: 18px;
+      background: rgba(10, 20, 34, 0.96); border: 2px solid #e879f9;
+      box-shadow: 0 0 40px rgba(232, 121, 249, 0.5), 0 0 80px rgba(0, 208, 255, 0.3);
+      animation: partyBounce 0.7s infinite alternate ease-in-out;
+      max-width: 520px;
+    }
+    @keyframes partyBounce { from { transform: translateY(0) scale(1); } to { transform: translateY(-10px) scale(1.03); } }
+    .dancers { font-size: 40px; letter-spacing: 8px; margin-bottom: 10px; animation: wiggle 0.45s infinite alternate; }
+    @keyframes wiggle { from { transform: rotate(-6deg); } to { transform: rotate(6deg); } }
+    .confetti-piece {
+      position: fixed; top: -16px; width: 10px; height: 14px; border-radius: 2px;
+      animation: fall linear forwards; z-index: 10000; pointer-events: none;
+    }
+    @keyframes fall { to { transform: translateY(108vh) rotate(720deg); opacity: 0.2; } }
   </style>
 </head>
 <body>
@@ -121,6 +143,7 @@
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <button id="btnHeaderCoders" class="primary" title="Open the private chat room for Coder Alpha, Coder Beta & Coder Gamma">🔒 CODER SQUAD ROOM <span id="hdrCoderCount">(0)</span></button>
+      <button id="btnHeaderMoonshot" style="border-color:#c084fc;color:#f5d0fe" title="Open the parallel Moonshot Lab (Nova, Orion & Lyra)">🚀 MOONSHOT LAB <span id="hdrMoonshotCount">(0)</span></button>
       <button id="btnShipperPush" title="Have Shipper flatten agent commits and push to GitHub">🚀 FLATTEN &amp; PUSH</button>
       <a class="btn" href="/">📺 TOUCH HUD</a>
     </div>
@@ -134,9 +157,10 @@
 
     <section class="col">
       <div class="col-head" style="gap:8px;flex-wrap:wrap">
-        <div style="display:flex;gap:6px;align-items:center">
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
           <button id="tabMainRoom" class="primary" style="padding:4px 10px;font-size:11px">#VEGA-DEV-CHAT</button>
           <button id="tabCodersRoom" style="padding:4px 10px;font-size:11px">🔒 #CODERS-PRIVATE-ROOM <span id="coderMsgBadge" style="opacity:0.8">(0)</span></button>
+          <button id="tabMoonshotRoom" style="padding:4px 10px;font-size:11px;border-color:#a855f7">🚀 #MOONSHOT-LAB <span id="moonshotMsgBadge" style="opacity:0.8">(0)</span></button>
         </div>
         <span id="msgCount">0 msgs</span>
       </div>
@@ -153,6 +177,18 @@
       <div id="changesScroll" class="scroll"></div>
     </section>
   </main>
+
+  <div id="dancePartyOverlay" class="party-overlay">
+    <div class="party-card">
+      <div class="dancers">🕺🤖💃🪩🎉</div>
+      <h2 style="margin:0 0 6px;color:#f5d0fe;letter-spacing:0.06em">MOONSHOT APPROVED! DANCE PARTY!</h2>
+      <div id="partyTitle" style="font-size:16px;font-weight:700;color:#38bdf8;margin-bottom:14px"></div>
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+        <a id="partyDocLink" class="btn primary" href="#" target="_blank" style="background:#7e22ce;border-color:#e879f9">📄 OPEN PROPOSAL DOC</a>
+        <button id="btnCloseParty">AWESOME!</button>
+      </div>
+    </div>
+  </div>
 
   <script src="/agents.js"></script>
 </body>

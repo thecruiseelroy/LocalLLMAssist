@@ -44,6 +44,12 @@ import {
   revertCommittedChange,
   shipperFlattenAndPush,
 } from "./services/agentWarRoomService.js";
+import {
+  getMoonshotSnapshot,
+  getMoonshotProposalDoc,
+  postMoonshotMessage,
+  runMoonshotCycle,
+} from "./services/moonshotService.js";
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -212,8 +218,8 @@ export function createServer() {
         }
       }
 
-      // Multi-Agent War Room & Code Dashboard Routes
-      if (req.method === "GET" && (pathname === "/agents" || pathname === "/coders")) {
+      // Multi-Agent War Room, Coder Squad & Moonshot Lab Routes
+      if (req.method === "GET" && (pathname === "/agents" || pathname === "/coders" || pathname === "/moonshot")) {
         res.setHeader("Cache-Control", "no-store");
         serveStatic("/agents.html", res);
         return;
@@ -231,10 +237,25 @@ export function createServer() {
         } catch {}
         return sendJson(res, 200, {
           ...getWarRoomSnapshot(),
+          moonshot: getMoonshotSnapshot(),
           scheduleMode: getScheduleMode(),
           tunnelUrl: getPublicTunnelUrl(),
           recentCommits,
         });
+      }
+      if (req.method === "GET" && pathname.startsWith("/api/moonshot/doc/")) {
+        const id = pathname.slice("/api/moonshot/doc/".length);
+        const md = getMoonshotProposalDoc(id);
+        if (!md) return sendJson(res, 404, { ok: false, error: "Proposal doc not found" });
+        const escHtml = (t) => String(t).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        return res.end(`<!doctype html><html><head><meta charset="utf-8"><title>Moonshot Proposal</title><style>body{background:#070d16;color:#e6f4ff;font-family:system-ui,sans-serif;max-width:820px;margin:30px auto;padding:20px;line-height:1.6}pre{white-space:pre-wrap;background:#0b1726;padding:18px;border-radius:12px;border:1px solid #1b3d5c}</style></head><body><pre>${escHtml(md)}</pre></body></html>`);
+      }
+      if (req.method === "POST" && pathname === "/api/moonshot/chat") {
+        const body = await readJsonBody(req);
+        const msg = postMoonshotMessage("sean", body.text, { agentName: "Sean", role: "Owner", color: "#f472b6", badge: "OWNER", type: "user" });
+        runMoonshotCycle("sean-moonshot").catch(() => {});
+        return sendJson(res, 200, { ok: true, message: msg });
       }
       if (req.method === "POST" && pathname === "/api/agents/chat") {
         const body = await readJsonBody(req);

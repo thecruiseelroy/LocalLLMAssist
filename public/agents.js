@@ -14,29 +14,72 @@ const els = {
 };
 
 let snapshot = null;
-let activeRoomTab = new URLSearchParams(location.search).get("room") === "coders" || location.pathname === "/coders" ? "coders" : "main";
+const urlRoomParam = new URLSearchParams(location.search).get("room");
+let activeRoomTab =
+  urlRoomParam === "coders" || location.pathname === "/coders"
+    ? "coders"
+    : urlRoomParam === "moonshot" || location.pathname === "/moonshot"
+      ? "moonshot"
+      : "main";
 
 const tabMainBtn = document.getElementById("tabMainRoom");
 const tabCodersBtn = document.getElementById("tabCodersRoom");
+const tabMoonshotBtn = document.getElementById("tabMoonshotRoom");
 const coderMsgBadge = document.getElementById("coderMsgBadge");
+const moonshotMsgBadge = document.getElementById("moonshotMsgBadge");
 const btnHeaderCoders = document.getElementById("btnHeaderCoders");
-const hdrCoderCount = document.getElementById("hdrCoderCount");
+const btnHeaderMoonshot = document.getElementById("btnHeaderMoonshot");
+const dancePartyOverlay = document.getElementById("dancePartyOverlay");
+const partyTitleEl = document.getElementById("partyTitle");
+const partyDocLink = document.getElementById("partyDocLink");
+document.getElementById("btnCloseParty")?.addEventListener("click", () => dancePartyOverlay?.classList.remove("show"));
+
+function launchDanceParty(payload) {
+  if (!dancePartyOverlay) return;
+  if (partyTitleEl) partyTitleEl.textContent = payload?.title || "New Moonshot Approved!";
+  if (partyDocLink) {
+    partyDocLink.href = payload?.docUrl || "#";
+    partyDocLink.style.display = payload?.docUrl ? "" : "none";
+  }
+  dancePartyOverlay.classList.add("show");
+  const colors = ["#00d0ff", "#e879f9", "#34d399", "#fbbf24", "#f472b6", "#a78bfa"];
+  for (let i = 0; i < 48; i++) {
+    const p = document.createElement("div");
+    p.className = "confetti-piece";
+    p.style.left = `${Math.random() * 100}vw`;
+    p.style.background = colors[i % colors.length];
+    p.style.animationDuration = `${2.2 + Math.random() * 2.5}s`;
+    p.style.animationDelay = `${Math.random() * 0.9}s`;
+    document.body.appendChild(p);
+    setTimeout(() => p.remove(), 5500);
+  }
+  setTimeout(() => dancePartyOverlay.classList.remove("show"), 9500);
+}
 
 function setRoomTab(tab) {
-  activeRoomTab = tab === "coders" ? "coders" : "main";
+  activeRoomTab = ["main", "coders", "moonshot"].includes(tab) ? tab : "main";
   tabMainBtn?.classList.toggle("primary", activeRoomTab === "main");
   tabCodersBtn?.classList.toggle("primary", activeRoomTab === "coders");
+  tabMoonshotBtn?.classList.toggle("primary", activeRoomTab === "moonshot");
   if (btnHeaderCoders) {
     btnHeaderCoders.innerHTML =
       activeRoomTab === "coders"
         ? `💬 BACK TO MAIN ROOM`
         : `🔒 CODER SQUAD ROOM <span id="hdrCoderCount">(${(snapshot?.coderMessages || []).length})</span>`;
   }
+  if (btnHeaderMoonshot) {
+    btnHeaderMoonshot.innerHTML =
+      activeRoomTab === "moonshot"
+        ? `💬 BACK TO MAIN ROOM`
+        : `🚀 MOONSHOT LAB <span id="hdrMoonshotCount">(${(snapshot?.moonshot?.messages || []).length})</span>`;
+  }
   renderMessages();
 }
 tabMainBtn?.addEventListener("click", () => setRoomTab("main"));
 tabCodersBtn?.addEventListener("click", () => setRoomTab("coders"));
+tabMoonshotBtn?.addEventListener("click", () => setRoomTab("moonshot"));
 btnHeaderCoders?.addEventListener("click", () => setRoomTab(activeRoomTab === "coders" ? "main" : "coders"));
+btnHeaderMoonshot?.addEventListener("click", () => setRoomTab(activeRoomTab === "moonshot" ? "main" : "moonshot"));
 
 function esc(str) {
   return String(str || "")
@@ -55,9 +98,10 @@ function renderMarkdownLite(raw) {
         return `<pre class="diff" style="margin-top:6px;color:#cde4f7">${esc(inner)}</pre>`;
       }
       let out = esc(part);
+      out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/api\/moonshot\/doc\/[^\s)]+)\)/g, '<a href="$2" target="_blank" style="color:#38bdf8;text-decoration:underline;font-weight:700">$1</a>');
       out = out.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
       out = out.replace(/`([^`\n]+)`/g, '<code style="background:#0c2236;padding:1px 5px;border-radius:4px;color:#7de3ff">$1</code>');
-      out = out.replace(/(^|\s)(@(?:Scout|Architect|Coder(?:\s+(?:Alpha|Beta|Gamma))?|Senior|Reviewer|Shipper|Sean))/gi, '$1<strong style="color:#38bdf8">$2</strong>');
+      out = out.replace(/(^|\s)(@(?:Scout|Architect|Coder(?:\s+(?:Alpha|Beta|Gamma))?|Senior|Reviewer|Shipper|Nova|Orion|Lyra|Sean))/gi, '$1<strong style="color:#38bdf8">$2</strong>');
       return out;
     })
     .join("");
@@ -93,12 +137,17 @@ function renderAgents() {
   if (!snapshot) return;
   const activeId = snapshot.activeAgent;
   const workMap = snapshot.agentWork || {};
-  const team = (snapshot.agents || []).filter((a) => a.id !== "system" && a.id !== "sean" && a.id !== "coder");
+  const team = [
+    ...(snapshot.agents || []).filter((a) => a.id !== "system" && a.id !== "sean" && a.id !== "coder"),
+    ...(snapshot.moonshot?.agents || []),
+  ];
+  const moonWork = snapshot.moonshot?.agentWork || {};
+  const moonActive = snapshot.moonshot?.activeAgent;
 
   els.agentsList.innerHTML = team
     .map((a) => {
-      const isAct = activeId === a.id;
-      const doing = workMap[a.id] || "Listening in #vega-dev-chat";
+      const isAct = activeId === a.id || moonActive === a.id;
+      const doing = workMap[a.id] || moonWork[a.id] || "Listening in #vega-dev-chat";
       return `<div class="agent-card ${isAct ? "active" : ""}">
         <div class="agent-top">
           <span style="color:${esc(a.color)}">${esc(a.name)}</span>
@@ -125,16 +174,26 @@ function renderMessages() {
   if (!snapshot) return;
   const mainMsgs = (snapshot.messages || []).filter((m) => m.agentId !== "system");
   const coderMsgs = snapshot.coderMessages || [];
+  const moonMsgs = snapshot.moonshot?.messages || [];
   if (coderMsgBadge) coderMsgBadge.textContent = `(${coderMsgs.length})`;
+  if (moonshotMsgBadge) moonshotMsgBadge.textContent = `(${moonMsgs.length})`;
   const hdrCountEl = document.getElementById("hdrCoderCount");
   if (hdrCountEl) hdrCountEl.textContent = `(${coderMsgs.length})`;
+  const hdrMoonEl = document.getElementById("hdrMoonshotCount");
+  if (hdrMoonEl) hdrMoonEl.textContent = `(${moonMsgs.length})`;
 
-  const msgs = activeRoomTab === "coders" ? coderMsgs : mainMsgs;
+  const msgs = activeRoomTab === "coders" ? coderMsgs : activeRoomTab === "moonshot" ? moonMsgs : mainMsgs;
   els.msgCount.textContent = `${msgs.length} msgs`;
   const wasAtBottom = els.chatScroll.scrollHeight - els.chatScroll.scrollTop - els.chatScroll.clientHeight < 80;
   if (!msgs.length && activeRoomTab === "coders") {
     els.chatScroll.innerHTML = `<div class="msg">
       <div class="msg-body">Coder Alpha (Qwen 3.5 2B), Coder Beta (Qwen Coder 1.5B), and Coder Gamma (Gemma 3 1B) will debate and draft code privately here as soon as Architect hands them the next task.</div>
+    </div>`;
+    return;
+  }
+  if (!msgs.length && activeRoomTab === "moonshot") {
+    els.chatScroll.innerHTML = `<div class="msg">
+      <div class="msg-body">Nova (Visionary), Orion (Pi 5 Feasibility), and Lyra (UX &amp; Consensus) are brainstorming game-changing V.E.G.A. moonshots in parallel! Once they hit consensus, they link the Proposal Doc and send it to the Coder Squad for approval + a Dance Party!</div>
     </div>`;
     return;
   }
@@ -243,6 +302,20 @@ function connectWs() {
           snapshot.coderMessages = [...list, msg.payload].slice(-140);
           renderMessages();
         }
+      } else if (msg.event === "moonshot_message" && snapshot) {
+        if (!snapshot.moonshot) snapshot.moonshot = { messages: [] };
+        const list = snapshot.moonshot.messages || [];
+        if (!list.some((x) => x.id === msg.payload.id)) {
+          snapshot.moonshot.messages = [...list, msg.payload].slice(-140);
+          renderMessages();
+        }
+      } else if (msg.event === "moonshot_phase" && snapshot) {
+        if (!snapshot.moonshot) snapshot.moonshot = {};
+        snapshot.moonshot.activeAgent = msg.payload.activeAgent;
+        if (msg.payload.agentWork) snapshot.moonshot.agentWork = msg.payload.agentWork;
+        renderAgents();
+      } else if (msg.event === "dance_party") {
+        launchDanceParty(msg.payload);
       } else if (msg.event === "phase" && snapshot) {
         snapshot.currentPhase = msg.payload.phase;
         snapshot.activeAgent = msg.payload.activeAgent;
@@ -286,11 +359,19 @@ els.chatForm.onsubmit = async (e) => {
   }
 
   try {
-    const res = await api("/api/agents/chat", "POST", { text: txt, triggerCycle: true });
+    const endpoint = activeRoomTab === "moonshot" ? "/api/moonshot/chat" : "/api/agents/chat";
+    const res = await api(endpoint, "POST", { text: txt, triggerCycle: true });
     if (snapshot && res?.message) {
-      snapshot.messages = snapshot.messages.filter((m) => m.id !== tempId);
-      if (!snapshot.messages.some((m) => m.id === res.message.id)) {
-        snapshot.messages.push(res.message);
+      if (activeRoomTab === "moonshot") {
+        if (!snapshot.moonshot) snapshot.moonshot = { messages: [] };
+        if (!snapshot.moonshot.messages.some((m) => m.id === res.message.id)) {
+          snapshot.moonshot.messages.push(res.message);
+        }
+      } else {
+        snapshot.messages = snapshot.messages.filter((m) => m.id !== tempId);
+        if (!snapshot.messages.some((m) => m.id === res.message.id)) {
+          snapshot.messages.push(res.message);
+        }
       }
       renderMessages();
     }
