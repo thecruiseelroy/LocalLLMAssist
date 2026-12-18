@@ -50,6 +50,7 @@ import {
 import {
   getMoonshotSnapshot,
   getMoonshotProposalDoc,
+  renderMoonshotProposalHtml,
   postMoonshotMessage,
   runMoonshotCycle,
 } from "./services/moonshotService.js";
@@ -255,9 +256,11 @@ export function createServer() {
         const id = pathname.slice("/api/moonshot/doc/".length);
         const md = getMoonshotProposalDoc(id);
         if (!md) return sendJson(res, 404, { ok: false, error: "Proposal doc not found" });
-        const escHtml = (t) => String(t).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-        return res.end(`<!doctype html><html><head><meta charset="utf-8"><title>Moonshot Proposal</title><style>body{background:#070d16;color:#e6f4ff;font-family:system-ui,sans-serif;max-width:820px;margin:30px auto;padding:20px;line-height:1.6}pre{white-space:pre-wrap;background:#0b1726;padding:18px;border-radius:12px;border:1px solid #1b3d5c}</style></head><body><pre>${escHtml(md)}</pre></body></html>`);
+        res.writeHead(200, {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store, no-cache, must-revalidate",
+        });
+        return res.end(renderMoonshotProposalHtml(md));
       }
       if (req.method === "POST" && pathname === "/api/moonshot/chat") {
         const body = await readJsonBody(req);

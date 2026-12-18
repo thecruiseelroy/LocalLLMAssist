@@ -193,6 +193,163 @@ export function getMoonshotProposalDoc(proposalId) {
   return fs.readFileSync(p, "utf8");
 }
 
+function escMd(s) {
+  return String(s || "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function inlineMd(text) {
+  let out = escMd(text);
+  const codeTokens = [];
+  out = out.replace(/`([^`\n]+)`/g, (_m, code) => {
+    const idx = codeTokens.push(`<code>${code}</code>`) - 1;
+    return `@@CODE${idx}@@`;
+  });
+  out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/api\/moonshot\/doc\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  out = out.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+  out = out.replace(/(^|[^*\w])\*([^*\n]+)\*(?!\*)/g, "$1<em>$2</em>");
+  out = out.replace(/(^|[^_\w])_([^_\n]+)_(?!_)/g, "$1<em>$2</em>");
+  out = out.replace(/(^|\s)(@(?:Scout|Architect|Coder(?:\s+(?:Alpha|Beta|Gamma))?|Senior|Reviewer|Shipper|Nova|Orion|Lyra|Sean))/gi, '$1<span class="mention">$2</span>');
+  out = out.replace(/@@CODE(\d+)@@/g, (_m, i) => codeTokens[Number(i)] || "");
+  return out;
+}
+
+export function renderMoonshotProposalHtml(md) {
+  const parts = String(md || "").replace(/\r\n/g, "\n").split(/(```[\s\S]*?```)/g);
+  const bodyHtml = parts
+    .map((part) => {
+      if (part.startsWith("```") && part.endsWith("```")) {
+        const inner = part.replace(/^```[a-zA-Z0-9_-]*\n?/, "").replace(/\n?```$/, "");
+        return `<pre><code>${escMd(inner)}</code></pre>`;
+      }
+      const lines = part.split("\n");
+      const out = [];
+      let i = 0;
+      while (i < lines.length) {
+        const line = lines[i].trim();
+        if (!line) { i++; continue; }
+        if (/^---+$/.test(line)) { out.push("<hr/>"); i++; continue; }
+        const hMatch = line.match(/^(#{1,4})\s+(.+)$/);
+        if (hMatch) {
+          const lvl = Math.min(4, hMatch[1].length);
+          out.push(`<h${lvl}>${inlineMd(hMatch[2])}</h${lvl}>`);
+          i++;
+          continue;
+        }
+        if (/^>\s?/.test(line)) {
+          const q = [];
+          while (i < lines.length && /^>\s?/.test(lines[i].trim())) {
+            q.push(inlineMd(lines[i].trim().replace(/^>\s?/, "")));
+            i++;
+          }
+          out.push(`<blockquote>${q.join("<br/>")}</blockquote>`);
+          continue;
+        }
+        if (/^(?:[-*•]\s+)+/.test(line)) {
+          const items = [];
+          while (i < lines.length && /^(?:[-*•]\s+)+/.test(lines[i].trim())) {
+            items.push(`<li>${inlineMd(lines[i].trim().replace(/^(?:[-*•]\s+)+/, ""))}</li>`);
+            i++;
+          }
+          out.push(`<ul>${items.join("")}</ul>`);
+          continue;
+        }
+        if (/^\d+\.\s+/.test(line)) {
+          const items = [];
+          while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
+            items.push(`<li>${inlineMd(lines[i].trim().replace(/^\d+\.\s+/, ""))}</li>`);
+            i++;
+          }
+          out.push(`<ol>${items.join("")}</ol>`);
+          continue;
+        }
+        const p = [];
+        while (i < lines.length && lines[i].trim() && !/^(#{1,4}\s+|>\s?|(?:[-*•]\s+)+|\d+\.\s+|---+$)/.test(lines[i].trim())) {
+          p.push(lines[i].trim());
+          i++;
+        }
+        out.push(`<p>${inlineMd(p.join(" "))}</p>`);
+      }
+      return out.join("\n");
+    })
+    .join("\n");
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>V.E.G.A. Moonshot Proposal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,400;0,700;0,900;1,400&display=swap" rel="stylesheet" />
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html { font-size: 16px; }
+    body {
+      margin: 0; padding: 28px 18px 60px;
+      background: #050a10; color: #eaf4fc;
+      font-family: "Lato", system-ui, -apple-system, sans-serif;
+      font-size: 1rem; line-height: 1.78; letter-spacing: 0.01em;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap { max-width: 820px; margin: 0 auto; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; gap: 12px; }
+    .back-btn {
+      display: inline-block; padding: 8px 14px; border-radius: 9px;
+      background: #0d2236; border: 1px solid #1f4f75; color: #7dd3fc;
+      text-decoration: none; font-weight: 900; font-size: 0.88rem;
+    }
+    .back-btn:hover { border-color: #00d0ff; color: #fff; }
+    article {
+      background: #09131f; border: 1px solid #173652; border-radius: 16px;
+      padding: 32px 38px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+    }
+    h1 { margin: 0 0 16px; font-size: 1.65rem; font-weight: 900; line-height: 1.3; color: #ffffff; }
+    h2 { margin: 28px 0 12px; font-size: 1.25rem; font-weight: 900; color: #7dd3fc; border-bottom: 1px solid #153149; padding-bottom: 6px; }
+    h3 { margin: 20px 0 10px; font-size: 1.08rem; font-weight: 900; color: #bae6fd; }
+    p { margin: 0 0 14px; max-width: 72ch; }
+    ul, ol { margin: 10px 0 16px; padding-left: 24px; max-width: 72ch; }
+    li { margin-bottom: 10px; padding-left: 4px; }
+    li::marker { color: #00d0ff; }
+    strong { color: #ffffff; font-weight: 900; }
+    em { color: #cde8ff; }
+    blockquote {
+      margin: 14px 0 18px; padding: 14px 18px;
+      border-left: 4px solid #c084fc;
+      background: rgba(168, 85, 247, 0.1);
+      border-radius: 0 10px 10px 0; color: #e9d5ff;
+    }
+    hr { border: 0; border-top: 1px solid #17344d; margin: 22px 0; }
+    code {
+      background: #0d253a; border: 1px solid #1b4363; padding: 2px 6px;
+      border-radius: 5px; font-family: ui-monospace, Consolas, monospace; font-size: 0.88rem; color: #7de3ff;
+    }
+    pre {
+      background: #04090f; border: 1px solid #132a40; border-radius: 10px;
+      padding: 14px 16px; overflow-x: auto; line-height: 1.5;
+    }
+    pre code { background: none; border: 0; padding: 0; color: #cde4f7; }
+    .mention { color: #38bdf8; font-weight: 900; background: rgba(56, 189, 248, 0.12); padding: 1px 6px; border-radius: 4px; }
+    a { color: #38bdf8; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <a class="back-btn" href="/moonshot">← Back to #MOONSHOT-LAB</a>
+      <a class="back-btn" href="/agents">💬 Main War Room</a>
+    </div>
+    <article>${bodyHtml}</article>
+  </div>
+</body>
+</html>`;
+}
+
 function buildMoonshotDocMarkdown(prop) {
   return [
     `# 🚀 V.E.G.A. Moonshot Proposal #${prop.number}: ${prop.title}`,

@@ -184,11 +184,11 @@ function renderProseBlocks(prose) {
       continue;
     }
 
-    // Unordered list: - , * , •
-    if (/^[-*•]\s+/.test(line)) {
+    // Unordered list: - , * , • (also normalizes double bullets like "* - **Cut:**")
+    if (/^(?:[-*•]\s+)+/.test(line)) {
       const items = [];
-      while (i < lines.length && /^[-*•]\s+/.test(lines[i].trim())) {
-        items.push(`<li>${renderInlineMarkdown(lines[i].trim().replace(/^[-*•]\s+/, ""))}</li>`);
+      while (i < lines.length && /^(?:[-*•]\s+)+/.test(lines[i].trim())) {
+        items.push(`<li>${renderInlineMarkdown(lines[i].trim().replace(/^(?:[-*•]\s+)+/, ""))}</li>`);
         i++;
       }
       html.push(`<ul>${items.join("")}</ul>`);
