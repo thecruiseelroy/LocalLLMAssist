@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createServer } from "../src/server.js";
-import { normalizeFactKey, saveFactCache, lookupFactCache, clearFactCache } from "../src/services/factCacheService.js";
+import { normalizeFactKey, classifyFactTtlMs, saveFactCache, lookupFactCache, clearFactCache } from "../src/services/factCacheService.js";
 import { dispatchJarvisAction, parseDeterministicCommand } from "../src/services/geminiService.js";
 import { classifyApprovalReply } from "../src/services/agentMailService.js";
 import { getScheduleMode, checkUiDomConsistency, buildPlanMarkdown, isWorkOrSeoContaminated } from "../src/services/evolverService.js";
@@ -69,7 +69,10 @@ try {
     body: JSON.stringify({ id: "ember_living_room" }),
   });
 
-  // 6. Grounded Fact Cache normalization, save, hit & API instant replay
+  // 6. Grounded Fact Cache normalization, TTL classification, save, hit & API instant replay
+  assert.equal(classifyFactTtlMs("What is NVDA stock price right now?"), 10 * 60 * 1000);
+  assert.equal(classifyFactTtlMs("Latest Edmonton news today"), 90 * 60 * 1000);
+  assert.equal(classifyFactTtlMs("Who is the president of the United States?"), 7 * 24 * 60 * 60 * 1000);
   assert.equal(
     normalizeFactKey("Who is the president of the United States?"),
     normalizeFactKey("Who's currently the US president?")
