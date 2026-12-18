@@ -390,7 +390,7 @@ async function callGeminiSeniorReview({ file, blockName, oldCode, newCode, goal 
           contents: [{ role: "user", parts: [{ text: userPrompt }] }],
           generationConfig: {
             temperature: 0.1,
-            maxOutputTokens: 1024,
+            maxOutputTokens: 20000,
             responseMimeType: "application/json",
             thinkingConfig: { thinkingBudget: 0 },
           },
@@ -995,8 +995,8 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
       const scoutRes = await callPiAgentModel({
         model: plannerModel,
         keepAlive: "8m",
-        numCtx: 1280,
-        maxTokens: 95,
+        numCtx: 2048,
+        maxTokens: 220,
         systemPrompt:
           "You are Scout in a lively dev team chat room building V.E.G.A. (Sean's Raspberry Pi 5-inch touch screen AI). Share 1 useful insight from your web search and propose a concrete improvement to the code block below in 2 casual sentences, tagging @Architect & @Coder. No JSON.",
         userPrompt:
@@ -1015,8 +1015,8 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
       const archRes = await callPiAgentModel({
         model: plannerModel,
         keepAlive: "5m",
-        numCtx: 1280,
-        maxTokens: 95,
+        numCtx: 2048,
+        maxTokens: 220,
         systemPrompt:
           "You are Architect replying to @Scout in a live dev chat. Talk casually in 2 short sentences: build on Scout's idea with a concrete improvement for this function/CSS block and ask @Coder what they think.",
         userPrompt:
@@ -1033,8 +1033,8 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
       const revPreRes = await callPiAgentModel({
         model: plannerModel,
         keepAlive: plannerModel === coderModel ? "5m" : 0, // Free RAM right before loading 1.5B Coder
-        numCtx: 1280,
-        maxTokens: 75,
+        numCtx: 2048,
+        maxTokens: 180,
         systemPrompt:
           "You are Reviewer in a live dev chat. Reply in 1-2 casual sentences to @Architect and @Coder naming 1 edge case to watch out for when editing this block so smoke tests stay green.",
         userPrompt: `Recent chat:\n${getRecentChatContext(4)}\nCode (${pickedBlock.name}):\n${pickedBlock.code}`,
@@ -1055,8 +1055,8 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
         const coderRes = await callPiAgentModel({
           model: coderModel,
           keepAlive: 0, // Unload 1.5B coder immediately after coding so 0.8B stays fast for Sean's voice
-          numCtx: 2048,
-          maxTokens: 480,
+          numCtx: 4096,
+          maxTokens: 2048,
           systemPrompt:
             "You are Coder (Qwen 2.5 Coder) chatting with @Architect, @Senior, and @Reviewer. You must always send your code to @Senior for Gemini review first. First write 1 short friendly sentence explaining your code update to @Senior, then put ONLY the complete improved function or CSS block inside a single ```js or ```css fenced code block. Keep the EXACT function name, export keyword, and parameters intact.",
           userPrompt:
