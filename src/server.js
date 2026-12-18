@@ -53,6 +53,7 @@ import {
   renderMoonshotProposalHtml,
   postMoonshotMessage,
   runMoonshotCycle,
+  runMoonshotBacklogConsolidation,
 } from "./services/moonshotService.js";
 import { getRewardsSnapshot, grantSeanBonus } from "./services/rewardsService.js";
 import { getTeamBuildingSnapshot, runTeamBuildingEvent } from "./services/teamBuildingService.js";
@@ -273,6 +274,10 @@ export function createServer() {
         const msg = postMoonshotMessage("sean", body.text, { agentName: "Sean", role: "Owner", color: "#f472b6", badge: "OWNER", type: "user" });
         runMoonshotCycle("sean-moonshot").catch(() => {});
         return sendJson(res, 200, { ok: true, message: msg });
+      }
+      if (req.method === "POST" && pathname === "/api/moonshot/consolidate") {
+        const result = await runMoonshotBacklogConsolidation();
+        return sendJson(res, 200, result);
       }
       if (req.method === "POST" && pathname === "/api/agents/chat") {
         const body = await readJsonBody(req);

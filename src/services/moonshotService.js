@@ -18,6 +18,7 @@ import {
   postRoomMessage,
   postCoderRoomMessage,
   createCoderTask,
+  mergeQueuedCoderTasks,
   loadAgentRoom,
   isUserVoicePriorityActive,
 } from "./agentWarRoomService.js";
@@ -663,17 +664,112 @@ export function getMoonshotSnapshot() {
   };
 }
 
+export async function runMoonshotBacklogConsolidation() {
+  if (moonshotCyclePromise) return { ok: false, skipped: true, reason: "Moonshot busy" };
+  moonshotCyclePromise = (async () => {
+    try {
+      const room = loadAgentRoom();
+      const queued = (room.tasks || []).filter((t) => t.status === "queued");
+      if (queued.length < 2) {
+        return { ok: false, skipped: true, reason: "Fewer than 2 queued tasks to combine" };
+      }
+
+      // Prefer combining 2-3 queued tasks that target the exact same file for maximum coder efficiency
+      const byFile = {};
+      for (const t of queued) {
+        const key = t.file || "src/services/geminiService.js";
+        if (!byFile[key]) byFile[key] = [];
+        byFile[key].push(t);
+      }
+      const sameFileGroup = Object.values(byFile).sort((a, b) => b.length - a.length)[0];
+      const candidates = (sameFileGroup && sameFileGroup.length >= 2 ? sameFileGroup : queued).slice(0, 3);
+      const targetFile = candidates[0].file || "src/services/geminiService.js";
+
+      setMoonshotActivity("orion", `Combining ${candidates.length} queued tasks in ${targetFile} for Coder efficiency...`);
+      const listText = candidates.map((c, idx) => `${idx + 1}. ${c.title} (${c.file}): ${c.notes || "No notes"}`).join("\n");
+
+      const synthRes = await callMoonshotModel({
+        maxTokens: 600,
+        systemPrompt:
+          "You are Orion & Lyra in #MOONSHOT-LAB helping the Coder Squad work faster by merging overlapping queued tasks into ONE clean, unified, Pi 5-friendly Super-Task. Format in scannable ChatGPT Markdown: start with `### **Unified: <Short Punchy Title>**`, then 3 crisp 1-sentence bullets (`- **Merged Tasks:** ...`, `- **Why Faster for Coders:** ...`, `- **Single Clean Deliverable:** ...`).",
+        userPrompt: `Target file: ${targetFile}\nQueued tasks to consolidate into ONE efficient task:\n${listText}`,
+      });
+
+      const synthText = synthRes.ok
+        ? synthRes.text
+        : `### **Unified: ${candidates[0].title.replace(/^Moonshot #\d+:\s*/i, "")} + Batch Upgrade**\n- **Merged Tasks:** Combined ${candidates.map((c) => c.title).join(" + ")}.\n- **Why Faster for Coders:** Touches \`${targetFile}\` once instead of ${candidates.length} separate cycles.\n- **Single Clean Deliverable:** Ship one cohesive, lean upgrade in \`${targetFile}\`.`;
+
+      const titleMatch = synthText.match(/\*\*([^*]{4,80})\*\*/);
+      const unifiedTitle = titleMatch ? titleMatch[1].trim() : `Unified: ${candidates[0].title}`;
+
+      const docId = `merged-${Date.now()}`;
+      const docMd = [
+        `# 🧩 Consolidated Super-Task: ${unifiedTitle}`,
+        ``,
+        `> **Target File:** \`${targetFile}\` | **Combined:** ${candidates.length} old tasks → **1 efficient build**`,
+        `> **Merged From:** ${candidates.map((c) => c.title).join(" • ")}`,
+        ``,
+        `---`,
+        ``,
+        synthText,
+      ].join("\n");
+      ensureDirs();
+      fs.writeFileSync(path.join(MOONSHOT_DIR, `${docId}.md`), docMd, "utf8");
+      const docUrl = `/api/moonshot/doc/${docId}`;
+
+      const mergeRes = mergeQueuedCoderTasks({
+        sourceIds: candidates.map((c) => c.id),
+        title: `🧩 ${unifiedTitle}`,
+        file: targetFile,
+        notes: `Combined ${candidates.length} tasks (${candidates.map((c) => c.title).join(" + ")}) for 1-pass Coder efficiency.`,
+        docUrl,
+      });
+      if (!mergeRes.ok) return mergeRes;
+
+      postMoonshotMessage(
+        "orion",
+        `${synthText}\n> 📄 **Consolidated Spec:** [${unifiedTitle}](${docUrl}) — trimmed queue by **${candidates.length - 1}** tasks so the Coder Squad ships faster!`,
+        { type: "deployed", docUrl }
+      );
+      postCoderRoomMessage(
+        "coder_beta",
+        `🧩 **Workload Optimized!** #MOONSHOT-LAB combined **${candidates.length} overlapping tasks** into ONE clean build: **${unifiedTitle}** ([Spec](${docUrl})) in \`${targetFile}\`!`,
+        { type: "deployed", model: "backlog-merge" }
+      );
+
+      escalateToExecutivePressRoom({
+        team: "moonshot",
+        title: `Backlog Consolidated: ${candidates.length} Tasks → 1 (${unifiedTitle})`,
+        file: targetFile,
+        summary: `Combined ${candidates.length} overlapping queued tasks into one efficient build in ${targetFile}.`,
+        publishPressRelease: false,
+      }).catch(() => {});
+
+      setMoonshotActivity(null, "");
+      broadcastRoomEvent("moonshot_status", getMoonshotSnapshot());
+      return { ok: true, ...mergeRes, docUrl };
+    } finally {
+      moonshotCyclePromise = null;
+    }
+  })();
+  return moonshotCyclePromise;
+}
+
 export function startMoonshotLabLoop() {
   if (process.env.NODE_ENV === "test" || moonshotTimer) return;
   const tick = async () => {
     try {
-      const openTasks = (loadAgentRoom().tasks || []).filter((t) => t.status !== "done").length;
-      // Don't flood the Coder Queue when 4+ tasks are already waiting to be built!
-      if (!moonshotCyclePromise && openTasks < 4) {
-        await runMoonshotCycle("parallel-auto");
+      const openTasks = (loadAgentRoom().tasks || []).filter((t) => t.status !== "done");
+      if (!moonshotCyclePromise) {
+        if (openTasks.length >= 3) {
+          // Queue already has tasks lined up — combine overlapping old tasks to make Coders way more efficient!
+          await runMoonshotBacklogConsolidation();
+        } else {
+          await runMoonshotCycle("parallel-auto");
+        }
       }
     } catch {}
-    moonshotTimer = setTimeout(tick, 240000); // Pace Moonshots every 4 min so Coders can ship queued work!
+    moonshotTimer = setTimeout(tick, 240000); // Run every 4 min (pitch new OR consolidate backlog!)
     moonshotTimer.unref?.();
   };
   moonshotTimer = setTimeout(tick, 25000);

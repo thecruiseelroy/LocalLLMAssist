@@ -189,6 +189,36 @@ export function updateCoderTaskAction(taskId, action) {
   return { ok: true, tasks: room.tasks };
 }
 
+export function mergeQueuedCoderTasks({ sourceIds = [], title, file = "", notes = "", docUrl = "" }) {
+  const room = loadAgentRoom();
+  if (!Array.isArray(room.tasks) || sourceIds.length < 2) {
+    return { ok: false, error: "Need at least 2 tasks to combine" };
+  }
+  const idSet = new Set(sourceIds);
+  const matching = room.tasks.filter((t) => idSet.has(t.id) && t.status !== "done");
+  if (matching.length < 2) {
+    return { ok: false, error: "Matching open tasks not found" };
+  }
+  const mergedTask = {
+    id: `task-merged-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    title: String(title || "Combined Moonshot Upgrade").slice(0, 95),
+    source: "moonshot",
+    file: file || matching[0].file || "src/services/geminiService.js",
+    docUrl: docUrl || matching[0].docUrl || "",
+    proposalId: matching[0].proposalId || "",
+    notes: String(notes || "").slice(0, 280),
+    mergedFrom: matching.map((m) => m.title),
+    status: "queued",
+    createdAt: new Date().toISOString(),
+    completedAt: "",
+    commitHash: "",
+  };
+  room.tasks = [mergedTask, ...room.tasks.filter((t) => !idSet.has(t.id))];
+  saveAgentRoom(room);
+  broadcastEvent("status", getWarRoomSnapshot());
+  return { ok: true, mergedTask, removedCount: matching.length, openCount: room.tasks.filter((t) => t.status !== "done").length };
+}
+
 export function broadcastRoomEvent(event, payload) {
   broadcastEvent(event, payload);
 }
