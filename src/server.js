@@ -56,6 +56,7 @@ import {
 } from "./services/moonshotService.js";
 import { getRewardsSnapshot, grantSeanBonus } from "./services/rewardsService.js";
 import { getTeamBuildingSnapshot, runTeamBuildingEvent } from "./services/teamBuildingService.js";
+import { getQaRoomSnapshot, postQaRoomMessage, runQaReviewAudit } from "./services/qaReviewService.js";
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -227,8 +228,8 @@ export function createServer() {
         }
       }
 
-      // Multi-Agent War Room, Coder Squad & Moonshot Lab Routes
-      if (req.method === "GET" && (pathname === "/agents" || pathname === "/coders" || pathname === "/moonshot")) {
+      // Multi-Agent War Room, Coder Squad, Moonshot Lab & QA Review Room Routes
+      if (req.method === "GET" && (pathname === "/agents" || pathname === "/coders" || pathname === "/moonshot" || pathname === "/qa")) {
         res.setHeader("Cache-Control", "no-store");
         serveStatic("/agents.html", res);
         return;
@@ -249,6 +250,7 @@ export function createServer() {
           moonshot: getMoonshotSnapshot(),
           rewards: getRewardsSnapshot(),
           teamBuilding: getTeamBuildingSnapshot(),
+          qa: getQaRoomSnapshot(),
           scheduleMode: getScheduleMode(),
           tunnelUrl: getPublicTunnelUrl(),
           recentCommits,
@@ -307,6 +309,16 @@ export function createServer() {
       if (req.method === "POST" && pathname === "/api/agents/team-building/run") {
         const result = await runTeamBuildingEvent("manual-ui");
         return sendJson(res, 200, result);
+      }
+      if (req.method === "POST" && pathname === "/api/qa/run") {
+        const result = await runQaReviewAudit("manual-ui");
+        return sendJson(res, 200, result);
+      }
+      if (req.method === "POST" && pathname === "/api/qa/chat") {
+        const body = await readJsonBody(req);
+        const msg = postQaRoomMessage("sean", body.text, { agentName: "Sean", role: "Owner", color: "#f472b6", badge: "OWNER", type: "user" });
+        runQaReviewAudit("sean-request").catch(() => {});
+        return sendJson(res, 200, { ok: true, message: msg });
       }
       if (req.method === "POST" && pathname === "/api/agents/ship") {
         const body = await readJsonBody(req);

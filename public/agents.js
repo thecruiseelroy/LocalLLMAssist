@@ -20,15 +20,20 @@ let activeRoomTab =
     ? "coders"
     : urlRoomParam === "moonshot" || location.pathname === "/moonshot"
       ? "moonshot"
-      : "main";
+      : urlRoomParam === "qa" || location.pathname === "/qa"
+        ? "qa"
+        : "main";
 
 const tabMainBtn = document.getElementById("tabMainRoom");
 const tabCodersBtn = document.getElementById("tabCodersRoom");
 const tabMoonshotBtn = document.getElementById("tabMoonshotRoom");
+const tabQaBtn = document.getElementById("tabQaRoom");
 const coderMsgBadge = document.getElementById("coderMsgBadge");
 const moonshotMsgBadge = document.getElementById("moonshotMsgBadge");
+const qaMsgBadge = document.getElementById("qaMsgBadge");
 const btnHeaderCoders = document.getElementById("btnHeaderCoders");
 const btnHeaderMoonshot = document.getElementById("btnHeaderMoonshot");
+const btnHeaderQa = document.getElementById("btnHeaderQa");
 const btnHeaderTasks = document.getElementById("btnHeaderTasks");
 const btnHeaderPayroll = document.getElementById("btnHeaderPayroll");
 const btnTeamBuilding = document.getElementById("btnTeamBuilding");
@@ -79,10 +84,11 @@ function launchDanceParty(payload) {
 }
 
 function setRoomTab(tab) {
-  activeRoomTab = ["main", "coders", "moonshot"].includes(tab) ? tab : "main";
+  activeRoomTab = ["main", "coders", "moonshot", "qa"].includes(tab) ? tab : "main";
   tabMainBtn?.classList.toggle("primary", activeRoomTab === "main");
   tabCodersBtn?.classList.toggle("primary", activeRoomTab === "coders");
   tabMoonshotBtn?.classList.toggle("primary", activeRoomTab === "moonshot");
+  tabQaBtn?.classList.toggle("primary", activeRoomTab === "qa");
   if (btnHeaderCoders) {
     btnHeaderCoders.innerHTML =
       activeRoomTab === "coders"
@@ -95,13 +101,22 @@ function setRoomTab(tab) {
         ? `💬 BACK TO MAIN ROOM`
         : `🚀 MOONSHOT LAB <span id="hdrMoonshotCount">(${(snapshot?.moonshot?.messages || []).length})</span>`;
   }
+  if (btnHeaderQa) {
+    const qaSt = snapshot?.qa?.lastStatus === "green" ? "✅ GREEN" : "LIVE";
+    btnHeaderQa.innerHTML =
+      activeRoomTab === "qa"
+        ? `💬 BACK TO MAIN ROOM`
+        : `🛡️ QA REVIEW ROOM <span id="hdrQaBadge">(${qaSt})</span>`;
+  }
   renderMessages();
 }
 tabMainBtn?.addEventListener("click", () => setRoomTab("main"));
 tabCodersBtn?.addEventListener("click", () => setRoomTab("coders"));
 tabMoonshotBtn?.addEventListener("click", () => setRoomTab("moonshot"));
+tabQaBtn?.addEventListener("click", () => setRoomTab("qa"));
 btnHeaderCoders?.addEventListener("click", () => setRoomTab(activeRoomTab === "coders" ? "main" : "coders"));
 btnHeaderMoonshot?.addEventListener("click", () => setRoomTab(activeRoomTab === "moonshot" ? "main" : "moonshot"));
+btnHeaderQa?.addEventListener("click", () => setRoomTab(activeRoomTab === "qa" ? "main" : "qa"));
 
 function esc(str) {
   return String(str || "")
@@ -333,16 +348,58 @@ function renderMessages() {
   const mainMsgs = (snapshot.messages || []).filter((m) => m.agentId !== "system");
   const coderMsgs = snapshot.coderMessages || [];
   const moonMsgs = snapshot.moonshot?.messages || [];
+  const qaMsgs = snapshot.qa?.messages || [];
   if (coderMsgBadge) coderMsgBadge.textContent = `(${coderMsgs.length})`;
   if (moonshotMsgBadge) moonshotMsgBadge.textContent = `(${moonMsgs.length})`;
+  if (qaMsgBadge) qaMsgBadge.textContent = `(${qaMsgs.length})`;
   const hdrCountEl = document.getElementById("hdrCoderCount");
   if (hdrCountEl) hdrCountEl.textContent = `(${coderMsgs.length})`;
   const hdrMoonEl = document.getElementById("hdrMoonshotCount");
   if (hdrMoonEl) hdrMoonEl.textContent = `(${moonMsgs.length})`;
+  const hdrQaEl = document.getElementById("hdrQaBadge");
+  if (hdrQaEl) hdrQaEl.textContent = snapshot.qa?.lastStatus === "green" ? "(✅ GREEN)" : `(${qaMsgs.length})`;
 
-  const msgs = activeRoomTab === "coders" ? coderMsgs : activeRoomTab === "moonshot" ? moonMsgs : mainMsgs;
+  const msgs =
+    activeRoomTab === "coders"
+      ? coderMsgs
+      : activeRoomTab === "moonshot"
+        ? moonMsgs
+        : activeRoomTab === "qa"
+          ? qaMsgs
+          : mainMsgs;
   els.msgCount.textContent = `${msgs.length} msgs`;
   const wasAtBottom = els.chatScroll.scrollHeight - els.chatScroll.scrollTop - els.chatScroll.clientHeight < 90;
+
+  if (activeRoomTab === "qa") {
+    const qaBanner = `<div class="msg deployed" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <div>
+        <div style="font-weight:900;color:#7dd3fc">🛡️ Pi 5 &amp; GitHub Auto-QA Review Room</div>
+        <div style="font-size:0.86rem;color:#b8d7f0">Audits Pi services, RAM/temp, smoke tests, and auto-syncs GitHub every 3 minutes.</div>
+      </div>
+      <button class="primary" onclick="runQaAuditNow()">▶ RUN QA &amp; GIT SYNC NOW</button>
+    </div>`;
+    if (!msgs.length) {
+      els.chatScroll.innerHTML = qaBanner;
+      return;
+    }
+    els.chatScroll.innerHTML =
+      qaBanner +
+      msgs
+        .map((m) => {
+          const timeStr = m.ts ? new Date(m.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
+          const modelTag = m.model ? ` • ${m.model}` : "";
+          return `<div class="msg ${esc(m.type)}">
+            <div class="msg-head">
+              <span class="badge" style="color:${esc(m.color)}">${esc(m.agentName)}${esc(modelTag)}</span>
+              <span class="msg-ts">${esc(timeStr)}</span>
+            </div>
+            <div class="msg-body">${renderMarkdownLite(m.text)}</div>
+          </div>`;
+        })
+        .join("");
+    if (wasAtBottom || msgs.length <= 10) els.chatScroll.scrollTop = els.chatScroll.scrollHeight;
+    return;
+  }
 
   if (!msgs.length && activeRoomTab === "coders") {
     els.chatScroll.innerHTML = `<div class="msg">
@@ -605,6 +662,15 @@ function renderChanges() {
     .join("");
 }
 
+window.runQaAuditNow = async () => {
+  try {
+    await api("/api/qa/run", "POST", {});
+    await loadState();
+  } catch (err) {
+    alert(err.message);
+  }
+};
+
 window.triggerTeamBuilding = async () => {
   if (btnTeamBuilding) {
     btnTeamBuilding.disabled = true;
@@ -699,6 +765,16 @@ function connectWs() {
           snapshot.moonshot.messages = [...list, msg.payload].slice(-140);
           renderMessages();
         }
+      } else if (msg.event === "qa_message" && snapshot) {
+        if (!snapshot.qa) snapshot.qa = { messages: [] };
+        const list = snapshot.qa.messages || [];
+        if (!list.some((x) => x.id === msg.payload.id)) {
+          snapshot.qa.messages = [...list, msg.payload].slice(-120);
+          renderMessages();
+        }
+      } else if (msg.event === "qa_status" && snapshot) {
+        snapshot.qa = msg.payload;
+        renderMessages();
       } else if (msg.event === "moonshot_phase" && snapshot) {
         if (!snapshot.moonshot) snapshot.moonshot = {};
         snapshot.moonshot.activeAgent = msg.payload.activeAgent;
@@ -748,13 +824,23 @@ els.chatForm.onsubmit = async (e) => {
   }
 
   try {
-    const endpoint = activeRoomTab === "moonshot" ? "/api/moonshot/chat" : "/api/agents/chat";
+    const endpoint =
+      activeRoomTab === "moonshot"
+        ? "/api/moonshot/chat"
+        : activeRoomTab === "qa"
+          ? "/api/qa/chat"
+          : "/api/agents/chat";
     const res = await api(endpoint, "POST", { text: txt, triggerCycle: true });
     if (snapshot && res?.message) {
       if (activeRoomTab === "moonshot") {
         if (!snapshot.moonshot) snapshot.moonshot = { messages: [] };
         if (!snapshot.moonshot.messages.some((m) => m.id === res.message.id)) {
           snapshot.moonshot.messages.push(res.message);
+        }
+      } else if (activeRoomTab === "qa") {
+        if (!snapshot.qa) snapshot.qa = { messages: [] };
+        if (!snapshot.qa.messages.some((m) => m.id === res.message.id)) {
+          snapshot.qa.messages.push(res.message);
         }
       } else {
         snapshot.messages = snapshot.messages.filter((m) => m.id !== tempId);

@@ -316,6 +316,17 @@ try {
   assert.ok(stateWithRewards.rewards.totalBonusesPaid >= 500);
   assert.ok(stateWithRewards.teamBuilding.totalEvents >= 1);
 
+  // 16. QA Review Room audit endpoint
+  const qaRes = await fetch(`${base}/api/qa/run`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({}),
+  });
+  assert.equal(qaRes.status, 200);
+  const qaBody = await qaRes.json();
+  assert.equal(qaBody.ok, true);
+  assert.ok(qaBody.report?.git?.branch);
+
   console.log("ALL_SMOKE_TESTS_PASSED");
 } finally {
   server.close();
