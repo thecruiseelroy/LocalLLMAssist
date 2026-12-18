@@ -157,12 +157,14 @@ export function getPublicTunnelUrl() {
   if (process.env.PI_PUBLIC_URL && process.env.PI_PUBLIC_URL.startsWith("https://")) {
     return process.env.PI_PUBLIC_URL.trim().replace(/\/+$/, "");
   }
-  const logPaths = ["/tmp/cloudflared-vega.log", "/tmp/cloudflared.log"];
+  const logPaths = ["/tmp/vega-tunnel.log", "/tmp/cloudflared-vega.log", "/tmp/cloudflared.log"];
   for (const p of logPaths) {
     try {
       if (!fs.existsSync(p)) continue;
       const txt = fs.readFileSync(p, "utf8");
-      const matches = [...txt.matchAll(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/gi)];
+      const matches = [
+        ...txt.matchAll(/https:\/\/[a-z0-9.-]+\.(?:lhr\.life|serveousercontent\.com|trycloudflare\.com)/gi),
+      ];
       if (matches.length) return matches[matches.length - 1][0];
     } catch {}
   }
