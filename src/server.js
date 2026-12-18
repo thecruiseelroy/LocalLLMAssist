@@ -213,8 +213,14 @@ export function createServer() {
       }
 
       // Multi-Agent War Room & Code Dashboard Routes
-      if (req.method === "GET" && pathname === "/agents") {
+      if (req.method === "GET" && (pathname === "/agents" || pathname === "/coders")) {
+        res.setHeader("Cache-Control", "no-store");
         serveStatic("/agents.html", res);
+        return;
+      }
+      if (req.method === "GET" && pathname === "/agents.js") {
+        res.setHeader("Cache-Control", "no-store");
+        serveStatic("/agents.js", res);
         return;
       }
       if (req.method === "GET" && pathname === "/api/agents/state") {

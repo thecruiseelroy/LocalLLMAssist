@@ -14,20 +14,29 @@ const els = {
 };
 
 let snapshot = null;
-let activeRoomTab = "main"; // "main" | "coders"
+let activeRoomTab = new URLSearchParams(location.search).get("room") === "coders" || location.pathname === "/coders" ? "coders" : "main";
 
 const tabMainBtn = document.getElementById("tabMainRoom");
 const tabCodersBtn = document.getElementById("tabCodersRoom");
 const coderMsgBadge = document.getElementById("coderMsgBadge");
+const btnHeaderCoders = document.getElementById("btnHeaderCoders");
+const hdrCoderCount = document.getElementById("hdrCoderCount");
 
 function setRoomTab(tab) {
   activeRoomTab = tab === "coders" ? "coders" : "main";
   tabMainBtn?.classList.toggle("primary", activeRoomTab === "main");
   tabCodersBtn?.classList.toggle("primary", activeRoomTab === "coders");
+  if (btnHeaderCoders) {
+    btnHeaderCoders.innerHTML =
+      activeRoomTab === "coders"
+        ? `💬 BACK TO MAIN ROOM`
+        : `🔒 CODER SQUAD ROOM <span id="hdrCoderCount">(${(snapshot?.coderMessages || []).length})</span>`;
+  }
   renderMessages();
 }
 tabMainBtn?.addEventListener("click", () => setRoomTab("main"));
 tabCodersBtn?.addEventListener("click", () => setRoomTab("coders"));
+btnHeaderCoders?.addEventListener("click", () => setRoomTab(activeRoomTab === "coders" ? "main" : "coders"));
 
 function esc(str) {
   return String(str || "")
@@ -117,6 +126,8 @@ function renderMessages() {
   const mainMsgs = (snapshot.messages || []).filter((m) => m.agentId !== "system");
   const coderMsgs = snapshot.coderMessages || [];
   if (coderMsgBadge) coderMsgBadge.textContent = `(${coderMsgs.length})`;
+  const hdrCountEl = document.getElementById("hdrCoderCount");
+  if (hdrCountEl) hdrCountEl.textContent = `(${coderMsgs.length})`;
 
   const msgs = activeRoomTab === "coders" ? coderMsgs : mainMsgs;
   els.msgCount.textContent = `${msgs.length} msgs`;
