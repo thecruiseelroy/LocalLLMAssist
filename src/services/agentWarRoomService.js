@@ -1197,66 +1197,46 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
       let scoutText = "";
       let archText = "";
 
-      if (activeTask) {
-        // SKIP Scout Googling! Manager steps in, keeps everyone focused on the Moonshot task, and hands it straight to the Coders!
-        setAgentActivity("scout", "Paused — Moonshot task queue has priority", "idle");
-        setAgentActivity("manager", `Checking in & assigning ${activeTask.title} to Coder Squad`, "brainstorming");
-        const remainingCount = roomTasks.filter((t) => t.status !== "done").length;
-        const docRef = activeTask.docUrl ? ` ([Proposal Doc](${activeTask.docUrl}))` : "";
-        const managerKickoff =
-          `### 📋 Manager Check-In: Executing **${activeTask.title}**${docRef}\n` +
-          `- **Queue Status:** **${remainingCount}** Moonshot/priority tasks queued — pausing @Scout's web Googling so we ship real backlog work!\n` +
-          `- **Assignment:** @Coder Alpha, @Coder Beta & @Coder Gamma — implement the lean Pi 5 upgrade in \`${targetSpec.file}\` (\`${pickedBlock.name}\`) right now.\n` +
-          `- **Goal:** ${activeTask.notes || combinedDir || "Build clean, tested v1 and pass to @Senior → @Reviewer → @Shipper."}`;
-        postRoomMessage("manager", managerKickoff, { file: targetSpec.file });
-        postCoderRoomMessage("manager", managerKickoff, { file: targetSpec.file, model: "manager-dispatch" });
-        scoutText = activeTask.title;
-        archText = `Manager Priority Task: ${activeTask.title}. ${activeTask.notes || ""}`;
-      } else {
-        // Only let Scout research if the Moonshot / Sean task queue is completely empty!
-        setAgentActivity("scout", `Googling ideas & inspecting ${targetSpec.file}`, "brainstorming");
-        const webQuery = combinedDir
-          ? `Raspberry Pi 5 inch touchscreen always on AI voice assistant ${targetSpec.area}`
-          : `Raspberry Pi always on AI assistant ${targetSpec.area} best practices`;
-        const sr = await searchSearxng(webQuery, searxngUrl);
-        const webTip = (sr.snippets || []).slice(0, 2).join(" | ");
-
-        const scoutRes = await callPiAgentModel({
-          model: plannerModel,
-          keepAlive: "5m",
-          numCtx: 2048,
-          maxTokens: 600,
-          systemPrompt:
-            "You are Scout in a lively dev team chat room building V.E.G.A. Format your reply like ChatGPT: 1 punchy bold headline + 2-3 short bullet points with **bold lead-ins** tagging @Architect & @Coder. No walls of text.",
-          userPrompt:
-            `Recent chat:\n${getRecentChatContext(4) || "(fresh standup)"}\n` +
-            `Company bonus insight: ${buildWinningIdeasContext()}\n` +
-            (combinedDir ? `Sean's priorities: ${combinedDir}\n` : "") +
-            (webTip ? `Web search findings: ${webTip.slice(0, 220)}\n` : "") +
-            `Looking at ${targetSpec.file} -> ${pickedBlock.name}:\n${pickedBlock.code}`,
-        });
-        scoutText = scoutRes.ok
-          ? scoutRes.text
-          : `Hey @Architect @Coder, looked at \`${pickedBlock.name}\` in \`${targetSpec.file}\` — let's upgrade this for Sean!`;
-        postRoomMessage("scout", scoutText, { file: targetSpec.file });
-
-        setAgentActivity("architect", `Designing plan for ${pickedBlock.name}`, "brainstorming");
-        const archRes = await callPiAgentModel({
-          model: plannerModel,
-          keepAlive: 0,
-          numCtx: 2048,
-          maxTokens: 600,
-          systemPrompt:
-            "You are Architect replying to @Scout in a live dev chat. Write in scannable ChatGPT-style Markdown: 1 crisp lead sentence + 2 short bullet points (**Scope**, **Handoff** to @Coder Alpha, @Coder Beta & @Coder Gamma in #coders-private-room).",
-          userPrompt:
-            `Recent chat:\n${getRecentChatContext(4)}\n` +
-            `Target: ${targetSpec.file} (${pickedBlock.name})\n${pickedBlock.code}`,
-        });
-        archText = archRes.ok
-          ? archRes.text
-          : `Sending \`${pickedBlock.name}\` over to our 3-coder squad in \`#coders-private-room\` to implement cleanly.`;
-        postRoomMessage("architect", archText, { file: targetSpec.file });
+      if (!activeTask && typeof globalThis.__vegaTriggerMoonshot === "function") {
+        // Queue is empty — immediately ask Moonshot Lab for the next idea instead of using Scout!
+        setAgentActivity("manager", "Task queue clear — requesting next Moonshot idea immediately...", "brainstorming");
+        await globalThis.__vegaTriggerMoonshot("queue-empty").catch(() => {});
+        const refreshedRoom = loadAgentRoom();
+        const freshTask = (refreshedRoom.tasks || []).find((t) => t.status === "queued" || t.status === "in_progress");
+        if (freshTask) {
+          freshTask.status = "in_progress";
+          saveAgentRoom(refreshedRoom);
+          targetSpec = EDITABLE_TARGETS.find((t) => t.file === freshTask.file) || targetSpec;
+          blocks = extractEditableBlocks(targetSpec.file);
+          if (blocks.length) {
+            const nextBlock = blocks[nextCycle % blocks.length];
+            pickedBlock.name = nextBlock.name;
+            pickedBlock.startLine = nextBlock.startLine;
+            pickedBlock.endLine = nextBlock.endLine;
+            pickedBlock.code = nextBlock.code;
+          }
+        }
       }
+
+      const currentTask =
+        activeTask ||
+        (loadAgentRoom().tasks || []).find((t) => t.status === "in_progress" || t.status === "queued") ||
+        null;
+
+      // NO SCOUT GOOGLING — Manager + PM Dev immediately dispatch the next Moonshot task to the Coder Squad!
+      setAgentActivity("manager", `Dispatching ${currentTask ? currentTask.title : targetSpec.area} to Coder Squad`, "coding");
+      const remainingCount = (loadAgentRoom().tasks || []).filter((t) => t.status !== "done").length;
+      const docRef = currentTask?.docUrl ? ` ([Proposal Doc](${currentTask.docUrl}))` : "";
+      const taskTitle = currentTask?.title || `Core Upgrade: ${pickedBlock.name}`;
+      const managerKickoff =
+        `### 📋 Manager → PM Dev: Building **${taskTitle}**${docRef}\n` +
+        `- **Queue Status:** **${remainingCount}** Moonshot/priority tasks lined up — passing straight to the Coder Squad with zero delay!\n` +
+        `- **Assignment:** @Coder Alpha, @Coder Beta & @Coder Gamma — implement the lean Pi 5 upgrade in \`${targetSpec.file}\` (\`${pickedBlock.name}\`) now.\n` +
+        `- **Goal:** ${currentTask?.notes || combinedDir || "Ship clean, tested upgrade and pass to @Senior → @Reviewer → @Shipper."}`;
+      postRoomMessage("manager", managerKickoff, { file: targetSpec.file });
+      postCoderRoomMessage("manager", managerKickoff, { file: targetSpec.file, model: "manager-dispatch" });
+      scoutText = taskTitle;
+      archText = `Moonshot Priority Task: ${taskTitle}. ${currentTask?.notes || combinedDir || ""}`;
 
       // TURN 4: 3-CODER PRIVATE DEV ROOM (#coders-private-room)
       // Three distinct local models (Qwen 3.5 2B, Qwen 2.5 Coder 1.5B, Gemma 3 1B) brainstorm & refine until code is ready!
@@ -1580,7 +1560,7 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
         publishPressRelease: true,
       }).catch(() => {});
 
-      setAgentActivity("scout", "Picking the next app upgrade to brainstorm", "idle");
+      setAgentActivity("manager", "Picking the next Moonshot task immediately...", "idle");
       broadcastEvent("change", changeEntry);
       broadcastEvent("status", getWarRoomSnapshot());
       return { ok: true, cycleNumber: nextCycle, change: changeEntry };

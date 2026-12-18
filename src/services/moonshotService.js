@@ -756,6 +756,7 @@ export async function runMoonshotBacklogConsolidation() {
 }
 
 export function startMoonshotLabLoop() {
+  globalThis.__vegaTriggerMoonshot = runMoonshotCycle;
   if (process.env.NODE_ENV === "test" || moonshotTimer) return;
   const tick = async () => {
     try {
