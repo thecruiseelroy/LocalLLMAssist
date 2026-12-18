@@ -931,13 +931,13 @@ document.getElementById("btnSaveSettings").onclick = saveAllConfig;
 document.getElementById("btnSaveHubSettings").onclick = saveAllConfig;
 document.getElementById("btnReloadApp").onclick = () => window.location.reload();
 document.getElementById("btnEvolverRun")?.addEventListener("click", async () => {
-  document.getElementById("saveMsg").textContent = "Backing up & generating plan...";
-  const r = await api("/api/evolver/run", "POST", {}, 60000);
-  document.getElementById("saveMsg").textContent = r.ok ? `Plan #${r.plan?.cycleNumber} emailed ✓` : (r.error || r.reason || "Skipped");
+  document.getElementById("saveMsg").textContent = "Launching War Room coding cycle...";
+  const r = await api("/api/agents/run", "POST", {}, 20000);
+  document.getElementById("saveMsg").textContent = r.ok ? "War Room agents running ✓" : (r.error || "Skipped");
   renderSystemTelemetry();
 });
 document.getElementById("btnOpenPlans")?.addEventListener("click", () => {
-  window.open("/plans", "_blank");
+  window.open("/agents", "_blank");
 });
 document.getElementById("btnEvolverMail")?.addEventListener("click", async () => {
   document.getElementById("saveMsg").textContent = "Checking AgentMail approvals...";

@@ -11,8 +11,17 @@ import { sendAgentMail, listAgentMailMessages, getAgentMailMessage, classifyEmai
 import { runFullBackup } from "./backupService.js";
 import { createGoogleDoc, updateGoogleDoc, archiveGoogleDoc } from "./googleService.js";
 import { loadUserProfile, buildCompactProfileContext, appendLearnedSignal, loadLearnedSkills, saveLearnedSkill } from "./profileService.js";
+import { searchYouTubeVideos, getCuratedVideosForSean } from "./youtubeService.js";
 import { getEdmontonDateParts, runDaily6AmResearch, compileFridayUpdate, sendMondayNewsletter } from "./newsletterService.js";
 import { runGameAgentNightlyStep } from "./gameAgentService.js";
+import {
+  loadAgentRoom,
+  postRoomMessage,
+  setWarRoomPaused,
+  handleSeanChatMessage,
+  runAgentWarRoomCycle,
+} from "./agentWarRoomService.js";
+import { getPublicTunnelUrl } from "./authService.js";
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -309,10 +318,26 @@ export function setEvolverPaused(paused, reason = "") {
   st.paused = Boolean(paused);
   st.pauseReason = paused ? (reason || "Paused by user") : "";
   st.pausedAt = paused ? Date.now() : 0;
+  setWarRoomPaused(paused, st.pauseReason);
   return saveEvolverState(st);
 }
 
 export async function runEvolutionCycle(trigger = "manual") {
+  const st = loadEvolverState();
+  if (st.paused && trigger !== "manual") {
+    return { ok: false, skipped: true, reason: `Paused: ${st.pauseReason || "awaiting resume"}` };
+  }
+  if (trigger !== "manual" && trigger !== "auto-next" && getScheduleMode() !== "daytime") {
+    return { ok: false, skipped: true, reason: "Outside 9-5 Edmonton daytime window" };
+  }
+  const res = await runAgentWarRoomCycle(trigger);
+  st.lastRunAt = Date.now();
+  if (res.ok && res.cycleNumber) st.cycleCount = Math.max(st.cycleCount || 0, res.cycleNumber);
+  saveEvolverState(st);
+  return res;
+}
+
+async function runLegacySkillEvolutionCycle(trigger = "manual") {
   if (isCycleRunning) return { ok: false, skipped: true, reason: "Evolution cycle already running" };
   const stCheck = loadEvolverState();
   if (stCheck.paused && trigger !== "manual") {
@@ -899,6 +924,7 @@ export async function pollAndProcessApprovals() {
         st.pausedAt = Date.now();
         st.lastProcessedMessageIds = [...seen].slice(-80);
         saveEvolverState(st);
+        setWarRoomPaused(true, st.pauseReason);
         await sendAgentMail({
           to: process.env.USER_EMAIL || "sean.m.craig02@gmail.com",
           subject: `[V.E.G.A. Paused] Closed-loop system on hold`,
@@ -912,10 +938,11 @@ export async function pollAndProcessApprovals() {
         st.pausedAt = 0;
         st.lastProcessedMessageIds = [...seen].slice(-80);
         saveEvolverState(st);
+        setWarRoomPaused(false);
         await sendAgentMail({
           to: process.env.USER_EMAIL || "sean.m.craig02@gmail.com",
-          subject: `[V.E.G.A. Resumed] Closed-loop 30m cycle active`,
-          text: `V.E.G.A. evolution loop has RESUMED. Next check runs within 30 minutes.`,
+          subject: `[V.E.G.A. Resumed] Closed-loop War Room active`,
+          text: `V.E.G.A. Multi-Agent War Room has RESUMED. Agents are active again on the Pi.`,
           replyToMessageId: msgId,
         });
         actions.push({ msgId, verdict: "resumed" });
@@ -967,76 +994,8 @@ export async function pollAndProcessApprovals() {
       } else if (verdict === "feedback" && bodyText.trim()) {
         const note = bodyText.trim().slice(0, 220);
         appendLearnedSignal(`Sean email directive: ${note}`);
-        const wantsPivot = /\b(no\s+seo|don'?t\s+do|not\s+work|personal\s+only|scrap|different\s+plan|start\s+over)\b/i.test(note)
-          || isWorkOrSeoContaminated(st.pendingPlan);
-        if (st.pendingPlan && wantsPivot) {
-          const scrapped = {
-            ...st.pendingPlan,
-            status: "rejected",
-            rejectedAt: new Date().toISOString(),
-            executionLog: [
-              ...(Array.isArray(st.pendingPlan.executionLog) ? st.pendingPlan.executionLog : []),
-              `${new Date().toISOString()}: Cancelled per Sean's feedback ("${note.slice(0, 90)}") & pivoting to personal-only plan.`,
-            ],
-          };
-          const scrapTitle = `[CANCELLED] Plan #${scrapped.cycleNumber} - ${scrapped.title}`;
-          const scrapMd = buildPlanMarkdown(scrapped, loadUserProfile(), scrapped.webSnippets || [], null, scrapped.googleDocUrl || "");
-          ensureDirs();
-          const arcPath = path.join(PLANS_ARCHIVE_DIR, `${scrapped.id}.md`);
-          fs.writeFileSync(arcPath, scrapMd, "utf8");
-          if (scrapped.markdownPath && scrapped.markdownPath !== arcPath && fs.existsSync(scrapped.markdownPath)) {
-            try { fs.unlinkSync(scrapped.markdownPath); } catch {}
-          }
-          scrapped.markdownPath = arcPath;
-          if (scrapped.googleDocId) {
-            await updateGoogleDoc(scrapped.googleDocId, scrapTitle, scrapMd).catch(() => {});
-            await archiveGoogleDoc(scrapped.googleDocId, scrapTitle).catch(() => {});
-          }
-          st.history.push(scrapped);
-          st.pendingPlan = null;
-          await sendAgentMail({
-            to: process.env.USER_EMAIL || "sean.m.craig02@gmail.com",
-            subject: `[V.E.G.A.] Scrapped Plan #${scrapped.cycleNumber} — Auto-starting fresh personal plan`,
-            text: `Got it — no SEO or work stuff. Plan #${scrapped.cycleNumber} has been archived and I am immediately auto-starting a 100% personal upgrade plan (30-min brainstorm before final email).`,
-            replyToMessageId: msgId,
-          });
-          actions.push({ msgId, verdict: "pivoted_to_new_personal_plan" });
-          if (!st.paused && getScheduleMode() === "daytime") {
-            setTimeout(() => runEvolutionCycle("auto-next").catch(() => {}), 2500);
-          }
-        } else if (st.pendingPlan) {
-          const rewrite = await callQwenCoder(
-            `Update this personal AI plan to obey Sean's feedback. Keep it fun & personal (NO work/SEO). Return ONLY JSON: {"title":"title","rationale":"updated why","steps":["step 1","step 2","step 3"]}`,
-            `Plan: ${st.pendingPlan.title}\nFeedback: ${note}`,
-            180,
-            true
-          );
-          if (rewrite.ok) {
-            try {
-              const clean = rewrite.text.replace(/```json|```/gi, "").trim();
-              const a = clean.indexOf("{");
-              const b = clean.lastIndexOf("}");
-              const rw = JSON.parse(a !== -1 && b > a ? clean.slice(a, b + 1) : clean);
-              if (!isWorkOrSeoContaminated(rw)) {
-                if (rw.title) st.pendingPlan.title = rw.title;
-                if (rw.rationale) st.pendingPlan.rationale = rw.rationale;
-                if (Array.isArray(rw.steps) && rw.steps.length) st.pendingPlan.steps = rw.steps;
-              }
-            } catch {}
-          }
-          st.pendingPlan.executionLog = [
-            ...(Array.isArray(st.pendingPlan.executionLog) ? st.pendingPlan.executionLog : []),
-            `${new Date().toISOString()}: Rewrote plan with Sean's feedback: "${note}"`,
-          ];
-          const updatedMd = buildPlanMarkdown(st.pendingPlan, loadUserProfile(), st.pendingPlan.webSnippets || [], null, st.pendingPlan.googleDocUrl || "");
-          if (st.pendingPlan.markdownPath) {
-            fs.writeFileSync(st.pendingPlan.markdownPath, updatedMd, "utf8");
-          }
-          if (st.pendingPlan.googleDocId) {
-            await updateGoogleDoc(st.pendingPlan.googleDocId, `[PENDING] Plan #${st.pendingPlan.cycleNumber} - ${st.pendingPlan.title}`, updatedMd).catch(() => {});
-          }
-          actions.push({ msgId, verdict: "saved_feedback_and_rewrote_plan" });
-        }
+        await handleSeanChatMessage(note, !st.paused && getScheduleMode() === "daytime");
+        actions.push({ msgId, verdict: "routed_to_war_room" });
       }
     }
 
@@ -1199,6 +1158,14 @@ export async function runNightlyQaCycle(trigger = "nightly") {
     st.nightlyStats.autoFixes += autoFixes.length;
     saveEvolverState(st);
 
+    postRoomMessage(
+      "reviewer",
+      issues.length === 0 && smokeOk
+        ? `[Nightly QA #${st.nightlyStats.runs}] All syntax, DOM bindings, voice/Ollama checks & ALL_SMOKE_TESTS_PASSED.`
+        : `[Nightly QA #${st.nightlyStats.runs}] Found ${issues.length} issue(s): ${issues.join("; ")}. Auto-fixes: ${autoFixes.join(", ") || "none"}. Diagnosis: ${diagnosis}`,
+      { type: issues.length ? "error" : "status", testsOk: issues.length === 0 && smokeOk }
+    );
+
     return { ok: issues.length === 0 && smokeOk, report, stats: st.nightlyStats };
   } catch (err) {
     st.lastError = err.message;
@@ -1209,30 +1176,51 @@ export async function runNightlyQaCycle(trigger = "nightly") {
   }
 }
 
+let lastNotifiedTunnelUrl = "";
+async function checkAndNotifyPublicTunnel() {
+  const url = getPublicTunnelUrl();
+  if (!url || url === lastNotifiedTunnelUrl) return;
+  lastNotifiedTunnelUrl = url;
+  postRoomMessage("system", `External Agent Portal online: ${url}/agents`);
+  await sendAgentMail({
+    to: process.env.USER_EMAIL || "sean.m.craig02@gmail.com",
+    subject: `[V.E.G.A. Agent Portal] External Login Ready`,
+    text: `Your Raspberry Pi 5 Multi-Agent War Room & Code Dashboard is live externally:\n\n${url}/agents\n\nLocal LAN: http://192.168.1.76:4111/agents\n\nLog in with your V.E.G.A. Agent Portal username & password.`,
+  }).catch(() => {});
+}
+
 export function startEvolverLoops() {
   if (process.env.NODE_ENV === "test") return;
   const cycleMs = Number(process.env.EVOLVER_INTERVAL_MS) || LOOP_POLL_MS;
   const pollMs = Number(process.env.MAIL_POLL_INTERVAL_MS) || DEFAULT_MAIL_POLL_MS;
+  const warRoomIntervalMs = Number(process.env.WAR_ROOM_INTERVAL_MS) || 20 * 60 * 1000;
   if (!cycleTimer) {
     cycleTimer = setInterval(() => {
+      checkAndNotifyPublicTunnel().catch(() => {});
+      const st = loadEvolverState();
+      const room = loadAgentRoom();
+      if (st.paused || room.paused) return;
       if (getScheduleMode() === "daytime") {
-        runEvolutionCycle("scheduled-tick").catch(() => {});
+        if (Date.now() - (room.lastCycleAt || 0) >= warRoomIntervalMs) {
+          runAgentWarRoomCycle("scheduled-tick").catch(() => {});
+        }
       } else {
-        // Run nightly QA sweep every ~20m
-        const st = loadEvolverState();
         if (Date.now() - (st.lastNightlyAt || 0) >= 20 * 60 * 1000) {
-          runNightlyQaCycle("nightly-auto").catch(() => {});
+          runNightlyQaCycle("nightly-auto").then((res) => {
+            if (res && !res.ok) runAgentWarRoomCycle("nightly-fix").catch(() => {});
+          }).catch(() => {});
         }
       }
     }, cycleMs);
     cycleTimer.unref?.();
-    // Auto-resume missing active daytime plan shortly after boot so restarts don't stall Plan N+1
     const bootTimer = setTimeout(() => {
+      checkAndNotifyPublicTunnel().catch(() => {});
       const st = loadEvolverState();
-      if (!st.paused && getScheduleMode() === "daytime" && !st.pendingPlan) {
-        runEvolutionCycle("auto-next").catch(() => {});
+      const room = loadAgentRoom();
+      if (!st.paused && !room.paused && getScheduleMode() === "daytime" && Date.now() - (room.lastCycleAt || 0) >= warRoomIntervalMs) {
+        runAgentWarRoomCycle("boot-auto").catch(() => {});
       }
-    }, 22000);
+    }, 20000);
     bootTimer.unref?.();
   }
   if (!mailTimer) {

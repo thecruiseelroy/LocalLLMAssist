@@ -6,6 +6,8 @@ import { classifyApprovalReply } from "../src/services/agentMailService.js";
 import { getScheduleMode, checkUiDomConsistency, buildPlanMarkdown, isWorkOrSeoContaminated } from "../src/services/evolverService.js";
 import { getEdmontonDateParts } from "../src/services/newsletterService.js";
 import { runGameAgentNightlyStep } from "../src/services/gameAgentService.js";
+import { hashPassword } from "../src/services/authService.js";
+import { isEditableFileAllowed, applyExactPatchToFile } from "../src/services/agentWarRoomService.js";
 
 const server = createServer();
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -195,6 +197,65 @@ try {
   assert.ok(scriptTxt.includes("function doPost"));
   assert.equal(isWorkOrSeoContaminated({ title: "Neo Digital SEO Radar", rationale: "marketing briefings" }), true);
   assert.equal(isWorkOrSeoContaminated({ title: "Bouldering Coach & Movie Night", rationale: "climbing and lighting" }), false);
+
+  // 13. Multi-Agent War Room UI, External Login Gate & Code Patch Safety Guardrails
+  const agentsPage = await fetch(`${base}/agents`);
+  assert.equal(agentsPage.status, 200);
+  const agentsHtml = await agentsPage.text();
+  assert.ok(agentsHtml.includes("V.E.G.A. MULTI-AGENT WAR ROOM"));
+
+  const loginPage = await fetch(`${base}/login`);
+  assert.equal(loginPage.status, 200);
+  const loginHtml = await loginPage.text();
+  assert.ok(loginHtml.includes("V.E.G.A. AGENT PORTAL"));
+
+  // Simulated external tunnel traffic must be gated by session auth
+  const extDeniedApi = await fetch(`${base}/api/agents/state`, {
+    headers: { "x-forwarded-for": "203.0.113.5" },
+  });
+  assert.equal(extDeniedApi.status, 401);
+
+  const extDeniedPage = await fetch(`${base}/agents`, {
+    headers: { "x-forwarded-for": "203.0.113.5" },
+    redirect: "manual",
+  });
+  assert.equal(extDeniedPage.status, 302);
+
+  // Valid login issues session cookie that unlocks external access
+  const prevUser = process.env.AGENT_PORTAL_USER;
+  const prevHash = process.env.AGENT_PORTAL_PASS_HASH;
+  process.env.AGENT_PORTAL_USER = "sean";
+  process.env.AGENT_PORTAL_PASS_HASH = hashPassword("test-smoke-pass");
+  try {
+    const loginRes = await fetch(`${base}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-forwarded-for": "203.0.113.5" },
+      body: JSON.stringify({ username: "sean", password: "test-smoke-pass" }),
+    });
+    assert.equal(loginRes.status, 200);
+    const cookieHeader = loginRes.headers.get("set-cookie") || "";
+    assert.ok(cookieHeader.includes("vega_session="));
+    const sessionPair = cookieHeader.split(";")[0];
+
+    const extAllowed = await fetch(`${base}/api/agents/state`, {
+      headers: { "x-forwarded-for": "203.0.113.5", Cookie: sessionPair },
+    });
+    assert.equal(extAllowed.status, 200);
+    const extState = await extAllowed.json();
+    assert.ok(Array.isArray(extState.agents));
+    assert.ok(Array.isArray(extState.editableFiles));
+  } finally {
+    if (prevUser === undefined) delete process.env.AGENT_PORTAL_USER;
+    else process.env.AGENT_PORTAL_USER = prevUser;
+    if (prevHash === undefined) delete process.env.AGENT_PORTAL_PASS_HASH;
+    else process.env.AGENT_PORTAL_PASS_HASH = prevHash;
+  }
+
+  assert.equal(isEditableFileAllowed("src/services/geminiService.js"), true);
+  assert.equal(isEditableFileAllowed("src/services/authService.js"), false);
+  assert.equal(isEditableFileAllowed(".env"), false);
+  assert.equal(applyExactPatchToFile("src/services/authService.js", "export function hashPassword", "tamper").ok, false);
+  assert.equal(applyExactPatchToFile("src/services/geminiService.js", "tiny", "replacement").ok, false);
 
   console.log("ALL_SMOKE_TESTS_PASSED");
 } finally {

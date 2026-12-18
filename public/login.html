@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>V.E.G.A. Agent Portal — Login</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 20px;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top, #0c2236 0%, #050a11 65%);
+      color: #e6f4ff;
+    }
+    .card {
+      width: 100%; max-width: 390px; background: rgba(11, 22, 34, 0.94);
+      border: 1px solid #1b4b70; border-radius: 16px; padding: 28px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55), 0 0 32px rgba(0, 183, 255, 0.12);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+    .eye {
+      width: 14px; height: 14px; border-radius: 50%; background: #00d9ff;
+      box-shadow: 0 0 14px #00d9ff;
+    }
+    h1 { margin: 0; font-size: 18px; letter-spacing: 0.1em; color: #6ce3ff; }
+    p { margin: 4px 0 20px; font-size: 13px; color: #8cb2cf; }
+    label { display: block; font-size: 12px; color: #9ec4df; margin-bottom: 14px; }
+    input {
+      width: 100%; margin-top: 6px; padding: 11px 12px; border-radius: 9px;
+      border: 1px solid #234c6c; background: #07111b; color: #eff8ff; font-size: 15px;
+      outline: none;
+    }
+    input:focus { border-color: #00c8ff; box-shadow: 0 0 0 2px rgba(0, 200, 255, 0.18); }
+    button {
+      width: 100%; margin-top: 8px; padding: 12px; border: 0; border-radius: 10px;
+      background: linear-gradient(135deg, #00b7ff, #007ec4); color: #02101a;
+      font-weight: 700; font-size: 15px; cursor: pointer;
+    }
+    button:disabled { opacity: 0.6; cursor: wait; }
+    .err {
+      margin-top: 12px; padding: 10px; border-radius: 8px; font-size: 13px;
+      background: rgba(255, 77, 79, 0.12); border: 1px solid rgba(255, 77, 79, 0.4);
+      color: #ffb3b5; display: none;
+    }
+  </style>
+</head>
+<body>
+  <form class="card" id="loginForm">
+    <div class="brand">
+      <span class="eye"></span>
+      <h1>V.E.G.A. AGENT PORTAL</h1>
+    </div>
+    <p>Sign in to access your Raspberry Pi 5 Multi-Agent War Room, live code diffs, and Home Hub.</p>
+    <label>Username
+      <input id="user" name="username" type="text" autocomplete="username" value="sean" required />
+    </label>
+    <label>Password
+      <input id="pass" name="password" type="password" autocomplete="current-password" placeholder="Enter portal password" required autofocus />
+    </label>
+    <button id="submitBtn" type="submit">UNLOCK AGENT DASHBOARD</button>
+    <div id="errBox" class="err"></div>
+  </form>
+  <script>
+    const form = document.getElementById("loginForm");
+    const errBox = document.getElementById("errBox");
+    const btn = document.getElementById("submitBtn");
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      errBox.style.display = "none";
+      btn.disabled = true;
+      try {
+        const res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            username: document.getElementById("user").value,
+            password: document.getElementById("pass").value,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          errBox.textContent = data.error || "Invalid credentials";
+          errBox.style.display = "block";
+        } else {
+          const next = new URLSearchParams(location.search).get("next") || "/agents";
+          location.href = next.startsWith("/") ? next : "/agents";
+        }
+      } catch (err) {
+        errBox.textContent = err.message || "Network error";
+        errBox.style.display = "block";
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

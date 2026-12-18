@@ -1,9 +1,12 @@
 import "dotenv/config";
+import { execFile } from "node:child_process";
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { WebSocketServer } from "ws";
 
 import { store } from "./store.js";
 import { tvService } from "./services/tvController.js";
@@ -19,8 +22,31 @@ import { loadUserProfile, loadLearnedSkills } from "./services/profileService.js
 import { searchYouTubeVideos, getCuratedVideosForSean } from "./services/youtubeService.js";
 import { loadWeeklyResearch, runDaily6AmResearch, compileFridayUpdate, sendMondayNewsletter } from "./services/newsletterService.js";
 import { runGameAgentNightlyStep } from "./services/gameAgentService.js";
+import {
+  getAuthenticatedUser,
+  isAuthConfigured,
+  verifyCredentials,
+  checkLoginRateLimit,
+  recordLoginFailure,
+  clearLoginFailures,
+  createSessionToken,
+  buildSessionCookieHeader,
+  buildLogoutCookieHeader,
+  getClientIp,
+  getPublicTunnelUrl,
+} from "./services/authService.js";
+import {
+  getWarRoomSnapshot,
+  subscribeAgentRoom,
+  runAgentWarRoomCycle,
+  handleSeanChatMessage,
+  setWarRoomPaused,
+  revertCommittedChange,
+} from "./services/agentWarRoomService.js";
 
+const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT_DIR = path.resolve(__dirname, "..");
 const PUBLIC_DIR = path.resolve(__dirname, "..", "public");
 const GAMES_DIR = path.resolve(__dirname, "..", "data", "games");
 
@@ -104,6 +130,48 @@ export function createServer() {
     const pathname = url.pathname;
 
     try {
+      // External Login & Auth Endpoints (always accessible before session gate)
+      if (req.method === "GET" && pathname === "/login") {
+        serveStatic("/login.html", res);
+        return;
+      }
+      if (req.method === "POST" && pathname === "/api/auth/login") {
+        const ip = getClientIp(req);
+        const rate = checkLoginRateLimit(ip);
+        if (!rate.allowed) {
+          return sendJson(res, 429, { ok: false, error: `Too many login attempts. Retry in ${rate.retryAfterSec}s.` });
+        }
+        if (!isAuthConfigured()) {
+          return sendJson(res, 503, { ok: false, error: "Portal password is not configured on Pi (.env AGENT_PORTAL_PASS_HASH)." });
+        }
+        const body = await readJsonBody(req);
+        if (!verifyCredentials(body.username, body.password)) {
+          recordLoginFailure(ip);
+          return sendJson(res, 401, { ok: false, error: "Invalid username or password" });
+        }
+        clearLoginFailures(ip);
+        const token = createSessionToken(String(body.username || "sean").trim());
+        const isHttps =
+          req.headers["x-forwarded-proto"] === "https" ||
+          String(req.headers["cf-visitor"] || "").includes("https");
+        res.writeHead(200, {
+          "Content-Type": "application/json; charset=utf-8",
+          "Set-Cookie": buildSessionCookieHeader(token, isHttps),
+        });
+        return res.end(JSON.stringify({ ok: true, user: String(body.username || "sean").trim() }));
+      }
+      if (req.method === "POST" && pathname === "/api/auth/logout") {
+        res.writeHead(200, {
+          "Content-Type": "application/json; charset=utf-8",
+          "Set-Cookie": buildLogoutCookieHeader(),
+        });
+        return res.end(JSON.stringify({ ok: true }));
+      }
+      if (req.method === "GET" && pathname === "/api/auth/me") {
+        const auth = getAuthenticatedUser(req);
+        return sendJson(res, 200, { ...auth, tunnelUrl: getPublicTunnelUrl() });
+      }
+
       // Health & Always-On API Status (also Mastra /health compatible)
       if (req.method === "GET" && (pathname === "/health" || pathname === "/api/health")) {
         const s = store.get();
@@ -129,6 +197,52 @@ export function createServer() {
           tv: tvService.getStatus(),
           timestamp: new Date().toISOString(),
         });
+      }
+
+      // Require authenticated session for all non-LAN / external proxy traffic
+      const auth = getAuthenticatedUser(req);
+      if (!auth.authenticated) {
+        if (pathname.startsWith("/api/")) {
+          return sendJson(res, 401, { ok: false, error: "Authentication required", loginUrl: "/login" });
+        }
+        res.writeHead(302, { Location: `/login?next=${encodeURIComponent(pathname)}` });
+        return res.end();
+      }
+
+      // Multi-Agent War Room & Code Dashboard Routes
+      if (req.method === "GET" && pathname === "/agents") {
+        serveStatic("/agents.html", res);
+        return;
+      }
+      if (req.method === "GET" && pathname === "/api/agents/state") {
+        let recentCommits = [];
+        try {
+          const { stdout } = await execFileAsync("git", ["log", "-n", "10", "--oneline"], { cwd: ROOT_DIR, timeout: 5000 });
+          recentCommits = String(stdout || "").trim().split("\n").filter(Boolean);
+        } catch {}
+        return sendJson(res, 200, {
+          ...getWarRoomSnapshot(),
+          scheduleMode: getScheduleMode(),
+          tunnelUrl: getPublicTunnelUrl(),
+          recentCommits,
+        });
+      }
+      if (req.method === "POST" && pathname === "/api/agents/chat") {
+        const body = await readJsonBody(req);
+        return sendJson(res, 200, await handleSeanChatMessage(body.text, Boolean(body.triggerCycle)));
+      }
+      if (req.method === "POST" && pathname === "/api/agents/run") {
+        runAgentWarRoomCycle("manual").catch(() => {});
+        return sendJson(res, 200, { ok: true, started: true, isRunning: true });
+      }
+      if (req.method === "POST" && pathname === "/api/agents/pause") {
+        const body = await readJsonBody(req);
+        const paused = typeof body.paused === "boolean" ? body.paused : true;
+        return sendJson(res, 200, { ok: true, state: setWarRoomPaused(paused, body.reason || "") });
+      }
+      if (req.method === "POST" && pathname === "/api/agents/revert") {
+        const body = await readJsonBody(req);
+        return sendJson(res, 200, await revertCommittedChange(body.changeId));
       }
 
       // Full dashboard state snapshot
@@ -613,10 +727,32 @@ export function createServer() {
   });
 }
 
+export function attachWarRoomWebSocket(server) {
+  const wss = new WebSocketServer({ noServer: true });
+  server.on("upgrade", (req, socket, head) => {
+    const reqUrl = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+    if (reqUrl.pathname !== "/ws/agents") return;
+    if (!getAuthenticatedUser(req).authenticated) {
+      socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      const unsub = subscribeAgentRoom((frame) => {
+        if (ws.readyState === 1) ws.send(frame);
+      });
+      ws.on("close", unsub);
+      ws.on("error", unsub);
+    });
+  });
+  return wss;
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT) || 4111;
   const host = process.env.HOST || "0.0.0.0";
   const server = createServer();
+  attachWarRoomWebSocket(server);
   server.listen(port, host, () => {
     const s = store.get().settings;
     console.log(
