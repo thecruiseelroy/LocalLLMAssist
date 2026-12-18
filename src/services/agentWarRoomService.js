@@ -70,21 +70,21 @@ export const EDITABLE_TARGETS = [
 ];
 
 export const AGENT_PROFILES = {
-  ceo: { id: "ceo", name: "Steve (CEO)", role: "Chief Executive Officer • Visionary", color: "#f8fafc", badge: "CEO" },
-  manager: { id: "manager", name: "Manager", role: "VP of Engineering & Delivery", color: "#06b6d4", badge: "VP • MGR" },
-  pm_dev: { id: "pm_dev", name: "PM Dev", role: "Engineering Project Manager", color: "#38bdf8", badge: "PM • DEV" },
-  pm_moonshot: { id: "pm_moonshot", name: "PM Moonshot", role: "Moonshot R&D Project Manager", color: "#c084fc", badge: "PM • R&D" },
-  pm_qa: { id: "pm_qa", name: "PM QA & Ops", role: "QA & Release Project Manager", color: "#22d3ee", badge: "PM • QA" },
-  scout: { id: "scout", name: "Scout", role: "App Researcher", color: "#38bdf8", badge: "SCOUT" },
-  architect: { id: "architect", name: "Architect", role: "Tech Lead", color: "#a78bfa", badge: "ARCHITECT" },
-  coder: { id: "coder", name: "Coder Squad", role: "3-Model Local Dev Team", color: "#34d399", badge: "CODERS" },
-  coder_alpha: { id: "coder_alpha", name: "Coder Alpha", role: "Qwen 3.5 (2B) • Lead Dev", color: "#34d399", badge: "QWEN 3.5" },
-  coder_beta: { id: "coder_beta", name: "Coder Beta", role: "Qwen Coder (1.5B) • Optimizer", color: "#2dd4bf", badge: "QWEN-CODER" },
-  coder_gamma: { id: "coder_gamma", name: "Coder Gamma", role: "Gemma 3 (1B) • Verifier", color: "#60a5fa", badge: "GEMMA 3" },
-  senior: { id: "senior", name: "Senior Reviewer", role: "Gemini API Code Gate", color: "#fb7185", badge: "SENIOR" },
-  reviewer: { id: "reviewer", name: "Reviewer", role: "QA & Verification", color: "#fbbf24", badge: "QA" },
-  shipper: { id: "shipper", name: "Shipper", role: "Release, Flatten & GitHub", color: "#fb923c", badge: "SHIPPER" },
-  sean: { id: "sean", name: "Sean", role: "Owner", color: "#f472b6", badge: "OWNER" },
+  ceo: { id: "ceo", name: "Steve (CEO)", role: "Chief Executive Officer • Visionary", color: "#f8fafc", badge: "CEO", tier: "executive" },
+  manager: { id: "manager", name: "Manager (Jordan)", role: "VP of Delivery • Manages PMs", color: "#06b6d4", badge: "VP • MGR", tier: "management" },
+  pm_dev: { id: "pm_dev", name: "PM Dev (Elena)", role: "Engineering PM • Leads Coder Squad", color: "#38bdf8", badge: "PM • DEV", tier: "pm" },
+  pm_moonshot: { id: "pm_moonshot", name: "PM Moonshot (Marcus)", role: "Moonshot R&D PM • Leads Nova/Orion/Lyra", color: "#c084fc", badge: "PM • R&D", tier: "pm" },
+  pm_qa: { id: "pm_qa", name: "PM QA & Ops (Priya)", role: "QA & Release PM • Leads QA & Shipper", color: "#22d3ee", badge: "PM • QA", tier: "pm" },
+  scout: { id: "scout", name: "Scout", role: "Standby Researcher", color: "#38bdf8", badge: "STANDBY", tier: "engineering" },
+  architect: { id: "architect", name: "Architect", role: "Tech Lead", color: "#a78bfa", badge: "ARCHITECT", tier: "engineering" },
+  coder: { id: "coder", name: "Coder Squad", role: "3-Model Local Dev Team", color: "#34d399", badge: "CODERS", tier: "engineering" },
+  coder_alpha: { id: "coder_alpha", name: "Coder Alpha", role: "Qwen 3 (1.7B) • Fast Drafter", color: "#34d399", badge: "QWEN 3", tier: "engineering" },
+  coder_beta: { id: "coder_beta", name: "Coder Beta", role: "Qwen Coder (1.5B) • Perf Skeptic", color: "#2dd4bf", badge: "QWEN-CODER", tier: "engineering" },
+  coder_gamma: { id: "coder_gamma", name: "Coder Gamma", role: "Gemma 3 (1B) • Calm Verifier", color: "#60a5fa", badge: "GEMMA 3", tier: "engineering" },
+  senior: { id: "senior", name: "Senior Reviewer", role: "Gemini API Code Gate", color: "#fb7185", badge: "SENIOR", tier: "engineering" },
+  reviewer: { id: "reviewer", name: "Reviewer", role: "QA & Smoke Tests", color: "#fbbf24", badge: "QA", tier: "qa" },
+  shipper: { id: "shipper", name: "Shipper", role: "Release, Flatten & GitHub", color: "#fb923c", badge: "SHIPPER", tier: "qa" },
+  sean: { id: "sean", name: "Sean", role: "Board Chair", color: "#f472b6", badge: "CHAIR", tier: "executive" },
 };
 
 const listeners = new Set();
@@ -1223,20 +1223,25 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
         (loadAgentRoom().tasks || []).find((t) => t.status === "in_progress" || t.status === "queued") ||
         null;
 
-      // NO SCOUT GOOGLING — Manager + PM Dev immediately dispatch the next Moonshot task to the Coder Squad!
-      setAgentActivity("manager", `Dispatching ${currentTask ? currentTask.title : targetSpec.area} to Coder Squad`, "coding");
+      // PM Dev (Elena) knows Alpha, Beta & Gamma intimately — SHE runs the squad huddle directly in #coders-private-room,
+      // while Manager (Jordan) stays at the VP layer coordinating Elena, Marcus & Priya!
+      setAgentActivity("pm_dev", `Dispatching ${currentTask ? currentTask.title : targetSpec.area} to Alpha, Beta & Gamma`, "coding");
       const remainingCount = (loadAgentRoom().tasks || []).filter((t) => t.status !== "done").length;
       const docRef = currentTask?.docUrl ? ` ([Proposal Doc](${currentTask.docUrl}))` : "";
       const taskTitle = currentTask?.title || `Core Upgrade: ${pickedBlock.name}`;
-      const managerKickoff =
-        `### 📋 Manager → PM Dev: Building **${taskTitle}**${docRef}\n` +
-        `- **Queue Status:** **${remainingCount}** Moonshot/priority tasks lined up — passing straight to the Coder Squad with zero delay!\n` +
-        `- **Assignment:** @Coder Alpha, @Coder Beta & @Coder Gamma — implement the lean Pi 5 upgrade in \`${targetSpec.file}\` (\`${pickedBlock.name}\`) now.\n` +
-        `- **Goal:** ${currentTask?.notes || combinedDir || "Ship clean, tested upgrade and pass to @Senior → @Reviewer → @Shipper."}`;
-      postRoomMessage("manager", managerKickoff, { file: targetSpec.file });
-      postCoderRoomMessage("manager", managerKickoff, { file: targetSpec.file, model: "manager-dispatch" });
+      const pmKickoff =
+        `### 📋 PM Dev (Elena) Squad Dispatch: **${taskTitle}**${docRef}\n` +
+        `- **Backlog:** **${remainingCount}** Moonshot/priority tasks lined up — zero Scout delay.\n` +
+        `- **Tailored Roles:** @Coder Alpha (fast first draft in \`${targetSpec.file}\` → \`${pickedBlock.name}\`), @Coder Beta (perf & edge-case critique), @Coder Gamma (clean final verification).\n` +
+        `- **Goal:** ${currentTask?.notes || combinedDir || "Ship clean, tested upgrade and report back to me so I can brief @Manager!"}`;
+      postCoderRoomMessage("pm_dev", pmKickoff, { file: targetSpec.file, model: "pm-dev-dispatch" });
+      postRoomMessage(
+        "pm_dev",
+        `Picked up **${taskTitle}** from @PM Moonshot (Marcus) — just briefed @Coder Alpha, @Coder Beta & @Coder Gamma in \`#coders-private-room\`. Will report back to @Manager (Jordan) once tested!`,
+        { file: targetSpec.file }
+      );
       scoutText = taskTitle;
-      archText = `Moonshot Priority Task: ${taskTitle}. ${currentTask?.notes || combinedDir || ""}`;
+      archText = `PM Dev (Elena) Priority Task: ${taskTitle}. ${currentTask?.notes || combinedDir || ""}`;
 
       // TURN 4: 3-CODER PRIVATE DEV ROOM (#coders-private-room)
       // Three distinct local models (Qwen 3.5 2B, Qwen 2.5 Coder 1.5B, Gemma 3 1B) brainstorm & refine until code is ready!
@@ -1451,11 +1456,11 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
         return { ok: false, cycleNumber: nextCycle, error: lastErr };
       }
 
-      // TURN 5: MANAGER & REVIEWER sign off on QA & pass finished result straight to SHIPPER!
-      setAgentActivity("manager", `Auditing finished work & handing off to Shipper`, "testing");
+      // TURN 5: PM QA & Ops (Priya) signs off with Reviewer & hands finished build to Shipper!
+      setAgentActivity("pm_qa", `Verifying QA pass & handing off to Shipper`, "testing");
       postRoomMessage(
-        "manager",
-        `### ✅ Manager QA Check-In: Approved for Shipping!\n- **Verified:** @Coder Squad finished \`${pickedBlock.name}\` in \`${targetSpec.file}\` for **${activeTask?.title || targetSpec.area}**.\n- **Quality Gate:** @Senior approved + @Reviewer confirmed all syntax checks & smoke tests **GREEN**.\n- **Handoff:** Passing finished result straight to @Shipper to auto-commit, push & distribute equal Co-Op bonuses!`,
+        "pm_qa",
+        `### ✅ PM QA & Ops (Priya): Ready for Release!\n- **Verified:** Checked in with @Reviewer & @PM Dev (Elena) — \`${pickedBlock.name}\` in \`${targetSpec.file}\` passed all syntax & smoke tests **GREEN**.\n- **Release Handoff:** Passing finished build to @Shipper to auto-commit, push to GitHub, and share equal Co-Op bonuses!`,
         {
           type: "chat",
           file: targetSpec.file,

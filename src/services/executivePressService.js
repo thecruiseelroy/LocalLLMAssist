@@ -10,18 +10,39 @@ const DATA_DIR = path.join(ROOT_DIR, "data");
 const PRESS_FILE = path.join(DATA_DIR, "pressRoom.json");
 
 export const EXEC_AGENTS = {
-  pm_dev: { id: "pm_dev", name: "PM Dev", role: "Engineering Project Manager", color: "#38bdf8", badge: "PM • DEV" },
-  pm_moonshot: { id: "pm_moonshot", name: "PM Moonshot", role: "Moonshot R&D Project Manager", color: "#c084fc", badge: "PM • R&D" },
-  pm_qa: { id: "pm_qa", name: "PM QA & Ops", role: "QA & Release Project Manager", color: "#22d3ee", badge: "PM • QA" },
+  pm_dev: {
+    id: "pm_dev",
+    name: "PM Dev (Elena)",
+    role: "Engineering PM • Knows Alpha, Beta & Gamma intimately",
+    color: "#38bdf8",
+    badge: "PM • DEV",
+    directReports: ["Coder Alpha (fast Qwen 3 drafter)", "Coder Beta (perf-obsessed skeptic)", "Coder Gamma (calm Gemma 3 verifier)"],
+  },
+  pm_moonshot: {
+    id: "pm_moonshot",
+    name: "PM Moonshot (Marcus)",
+    role: "Moonshot R&D PM • Knows Nova, Orion & Lyra intimately",
+    color: "#c084fc",
+    badge: "PM • R&D",
+    directReports: ["Nova (bold dreamer)", "Orion (blunt Pi 5 realist)", "Lyra (5-inch UX perfectionist)"],
+  },
+  pm_qa: {
+    id: "pm_qa",
+    name: "PM QA & Ops (Priya)",
+    role: "QA & Release PM • Knows QA Ops, Git Sync & Shipper intimately",
+    color: "#22d3ee",
+    badge: "PM • QA",
+    directReports: ["QA Ops (Pi 5 & voice watchdog)", "Git Sync (repo hawk)", "Reviewer (smoke-test guardian)", "Shipper (release closer)"],
+  },
   ceo: { id: "ceo", name: "Steve (CEO)", role: "Chief Executive Officer • Visionary", color: "#f8fafc", badge: "CEO" },
 };
 
 export const FORTUNE_500_ORG = [
   { tier: "Executive", role: "CEO", lead: "Steve (CEO)", reportsTo: "Sean (Board Chair)", scope: "Press Room Keynotes & Company Vision" },
-  { tier: "VP Layer", role: "VP Delivery", lead: "Manager", reportsTo: "Steve (CEO)", scope: "Cross-Team Execution, Quality & Escalation" },
-  { tier: "PM Layer", role: "Engineering PM", lead: "PM Dev", reportsTo: "Manager", scope: "Coder Alpha, Beta, Gamma, Architect, Senior" },
-  { tier: "PM Layer", role: "Moonshot R&D PM", lead: "PM Moonshot", reportsTo: "Manager", scope: "Nova, Orion, Lyra" },
-  { tier: "PM Layer", role: "QA & Release PM", lead: "PM QA & Ops", reportsTo: "Manager", scope: "QA Ops, Git Sync, Reviewer, Shipper" },
+  { tier: "Management", role: "VP Manager", lead: "Manager (Jordan)", reportsTo: "Steve (CEO)", scope: "Manages Elena, Marcus & Priya (PMs only)" },
+  { tier: "Project Managers", role: "Engineering PM", lead: "PM Dev (Elena)", reportsTo: "Manager (Jordan)", scope: "Coder Alpha, Coder Beta, Coder Gamma, Architect, Senior" },
+  { tier: "Project Managers", role: "Moonshot R&D PM", lead: "PM Moonshot (Marcus)", reportsTo: "Manager (Jordan)", scope: "Nova, Orion, Lyra" },
+  { tier: "Project Managers", role: "QA & Release PM", lead: "PM QA & Ops (Priya)", reportsTo: "Manager (Jordan)", scope: "QA Ops, Git Sync, Reviewer, Shipper" },
 ];
 
 let pressGenPromise = null;
@@ -184,17 +205,24 @@ export async function escalateToExecutivePressRoom({
             ? "QA & Cloud Ops (QA Ops, Git Sync, Reviewer, Shipper)"
             : "Core Engineering (Coder Alpha, Beta, Gamma, Architect)";
 
-      // Step 1: Project Manager reports team result upward to Manager in #vega-dev-chat
+      const pmCheckInNote =
+        team === "moonshot"
+          ? "Nova brought the spark, Orion kept Pi 5 RAM honest, and Lyra nailed the 5-inch touch simplicity."
+          : team === "qa"
+            ? "QA Ops verified Pi 5 vitals & voice latency, Git Sync confirmed clean repo parity, and Shipper kept releases tight."
+            : "Coder Alpha drafted cleanly, Coder Beta caught edge cases early, and Coder Gamma locked down final verification.";
+
+      // Step 1: Project Manager (who knows each IC intimately) reports squad result upward to Manager (Jordan)
       postRoomMessage(
         pmId,
-        `### 📊 ${pm.name} → @Manager Status Report\n- **Squad:** ${teamLabel}\n- **Completed:** **${title}**${commitHash ? ` (\`${commitHash}\`)` : ""}${file ? ` in \`${file}\`` : ""}\n- **Summary:** ${summary || "Verified, tested, and ready for executive briefing."}`,
+        `### 📊 ${pm.name} → @Manager Status Report\n- **Team Pulse:** ${pmCheckInNote}\n- **Completed:** **${title}**${commitHash ? ` (\`${commitHash}\`)` : ""}${file ? ` in \`${file}\`` : ""}\n- **Summary:** ${summary || "Squad is energized, balanced, and ready for executive briefing."}`,
         { file }
       );
 
-      // Step 2: Manager escalates verified milestone upward to Steve (CEO)
+      // Step 2: Manager (Jordan — who knows Elena, Marcus & Priya personally) consolidates & briefs Steve (CEO)
       postRoomMessage(
         "manager",
-        `### 🏢 @Manager → @Steve (CEO) Executive Escalation\n- **Source:** Signed off by **${pm.name}**\n- **Deliverable:** **${title}**${commitHash ? ` pushed to GitHub \`${commitHash}\`` : ""}\n- **Status:** All gates green — ready for Press Room announcement!`,
+        `### 🏢 Manager (Jordan) → @Steve (CEO) Executive Brief\n- **PM Sign-Off:** Reviewed directly with **${pm.name}** — their squad is humming at full morale.\n- **Deliverable:** **${title}**${commitHash ? ` pushed to GitHub \`${commitHash}\`` : ""}\n- **Executive Ready:** All PM gates green — handing up to @Steve (CEO) for the Press Room!`,
         { file }
       );
 

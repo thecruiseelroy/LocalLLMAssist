@@ -323,26 +323,41 @@ function renderAgents() {
     hdrBonusEl.textContent = `(${formatMoney(snapshot.rewards?.totalBonusesPaid || 0)})`;
   }
 
-  els.agentsList.innerHTML = team
-    .map((a) => {
-      const isAct = activeId === a.id || moonActive === a.id;
-      const doing = workMap[a.id] || moonWork[a.id] || "Listening in #vega-dev-chat";
-      const pay = payMap[a.id];
-      const compHtml = pay
-        ? `<div class="agent-comp">
-            <span>💰 ${formatCompactMoney(pay.totalComp)}/yr</span>
-            <span style="color:${pay.bonusesEarned > 0 ? "#34d399" : "#8cb0ce"}">+${formatMoney(pay.bonusesEarned)}</span>
-          </div>`
-        : "";
-      return `<div class="agent-card ${isAct ? "active" : ""}">
-        <div class="agent-top">
-          <span style="color:${esc(a.color)}">${esc(a.name)}</span>
-          <span class="badge" style="color:${esc(a.color)}">${isAct ? "TYPING..." : esc(a.badge)}</span>
-        </div>
-        <div class="agent-role">${esc(a.role)}</div>
-        ${compHtml}
-        <div class="agent-work">${esc(doing)}</div>
-      </div>`;
+  const renderCard = (a) => {
+    const isAct = activeId === a.id || moonActive === a.id;
+    const doing = workMap[a.id] || moonWork[a.id] || "Listening in #vega-dev-chat";
+    const pay = payMap[a.id];
+    const compHtml = pay
+      ? `<div class="agent-comp">
+          <span>💰 ${formatCompactMoney(pay.totalComp)}/yr</span>
+          <span style="color:${pay.bonusesEarned > 0 ? "#34d399" : "#8cb0ce"}">+${formatMoney(pay.bonusesEarned)}</span>
+        </div>`
+      : "";
+    return `<div class="agent-card ${isAct ? "active" : ""}">
+      <div class="agent-top">
+        <span style="color:${esc(a.color)}">${esc(a.name)}</span>
+        <span class="badge" style="color:${esc(a.color)}">${isAct ? "TYPING..." : esc(a.badge)}</span>
+      </div>
+      <div class="agent-role">${esc(a.role)}</div>
+      ${compHtml}
+      <div class="agent-work">${esc(doing)}</div>
+    </div>`;
+  };
+
+  const groups = [
+    { label: "🍎 EXECUTIVE", ids: ["ceo"] },
+    { label: "🏢 VP MANAGEMENT", ids: ["manager"] },
+    { label: "📋 PROJECT MANAGERS", ids: ["pm_dev", "pm_moonshot", "pm_qa"] },
+    { label: "💻 ENGINEERING SQUAD", ids: ["coder_alpha", "coder_beta", "coder_gamma", "architect", "senior"] },
+    { label: "🚀 MOONSHOT R&D", ids: ["nova", "orion", "lyra"] },
+    { label: "🛡️ QA & RELEASE", ids: ["reviewer", "shipper"] },
+  ];
+
+  els.agentsList.innerHTML = groups
+    .map((g) => {
+      const members = g.ids.map((id) => team.find((a) => a.id === id)).filter(Boolean);
+      if (!members.length) return "";
+      return `<div class="section-hdr" style="margin:10px 0 6px;font-size:0.72rem">${g.label}</div>` + members.map(renderCard).join("");
     })
     .join("");
 
