@@ -478,9 +478,8 @@ function hasMultipleDeviceDomains(lowerQ) {
   if (!hasConjunction) return false;
 
   const hasAppTrigger = APP_TRIGGER_RE.test(trimmed);
-
-  let count = 0;
   const domainLen = DEVICE_DOMAIN_RES.length;
+  let count = 0;
 
   for (let i = 0; i < domainLen; i++) {
     if (!hasAppTrigger && (count + (domainLen - i)) < 2) {
