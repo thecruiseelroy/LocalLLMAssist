@@ -139,38 +139,47 @@ async function capturePiScreenBase64(outPath = "/tmp/ui_studio_screen.png") {
   }
 }
 
-async function callGeminiUi({ systemPrompt, userPrompt, imageBase64 = null, maxTokens = 4096 }) {
-  const apiKey = String(process.env.GEMINI_API_KEY || process.env.SENIOR_GEMINI_API_KEY || "").trim();
-  if (!apiKey || process.env.NODE_ENV === "test") return { ok: false, error: "No GEMINI_API_KEY" };
-  const models = [...new Set([process.env.SENIOR_REVIEWER_MODEL || "gemini-2.5-flash", "gemini-2.5-flash"])];
-  const parts = [{ text: userPrompt }];
-  if (imageBase64) {
-    parts.push({ inlineData: { mimeType: "image/png", data: imageBase64 } });
-  }
-  for (const model of models) {
+const OLLAMA_URL = (process.env.OLLAMA_HOST || "http://127.0.0.1:11434").replace(/\/$/, "");
+const PIXEL_QWEN_MODEL = process.env.UI_PIXEL_MODEL || "qwen3.5:0.8b";
+const CRAFT_QWEN_MODEL = process.env.UI_CRAFT_MODEL || "qwen2.5-coder:1.5b";
+
+async function callLocalQwenUi({ model = CRAFT_QWEN_MODEL, systemPrompt, userPrompt, imageBase64 = null, maxTokens = 1400 }) {
+  if (process.env.NODE_ENV === "test") return { ok: false, error: "Test mode" };
+  const modelsToTry = [...new Set([model, "qwen2.5-coder:1.5b", "qwen3:1.7b", "qwen3.5:0.8b"])];
+  for (const m of modelsToTry) {
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const resp = await fetch(url, {
+      const userMsg = { role: "user", content: userPrompt };
+      // Qwen 3.5 supports native local vision images in Ollama
+      if (imageBase64 && /qwen3\.5|vl/i.test(m)) {
+        userMsg.images = [imageBase64];
+      }
+      const resp = await fetch(`${OLLAMA_URL}/api/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents: [{ role: "user", parts }],
-          generationConfig: {
+          model: m,
+          stream: false,
+          think: false,
+          keep_alive: "5m",
+          options: {
             temperature: 0.35,
-            maxOutputTokens: maxTokens,
-            thinkingConfig: { thinkingBudget: 0 },
+            num_ctx: 2048,
+            num_predict: maxTokens,
           },
+          messages: [
+            { role: "system", content: systemPrompt },
+            userMsg,
+          ],
         }),
-        signal: AbortSignal.timeout(30000),
+        signal: AbortSignal.timeout(90000),
       });
       if (!resp.ok) continue;
       const data = await resp.json();
-      const text = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
-      if (text) return { ok: true, model, text };
+      const text = String(data?.message?.content || "").replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+      if (text) return { ok: true, model: m, usedVision: Boolean(userMsg.images), text };
     } catch {}
   }
-  return { ok: false, error: "Gemini UI call failed" };
+  return { ok: false, error: "Local Qwen Ollama call failed" };
 }
 
 const UI_FOCUS_ROTATION = [
@@ -363,11 +372,12 @@ export async function runUiStudioCycle(trigger = "auto") {
             .trim()
         : "";
 
-      // AGENT 1: PIXEL (Vision Critic) — snaps a REAL screenshot of the 800x480 Pi screen & critiques button placement/accessibility!
+      // AGENT 1: PIXEL (Local Qwen Vision Critic) — snaps a REAL screenshot of the 800x480 Pi screen & critiques button placement/accessibility!
       const screenB64 = await capturePiScreenBase64("/tmp/ui_studio_before.png");
       const focusArea = UI_FOCUS_ROTATION[(num - 1) % UI_FOCUS_ROTATION.length];
-      const pixelRes = await callGeminiUi({
-        maxTokens: 600,
+      const pixelRes = await callLocalQwenUi({
+        model: PIXEL_QWEN_MODEL,
+        maxTokens: 450,
         imageBase64: screenB64,
         systemPrompt:
           "You are Pixel, a blunt 5-inch touchscreen (800x480) UX & Accessibility Critic inside Atlas's private #UI-STUDIO-ROOM. Look closely at the live screenshot (and existing CSS) and identify ONE high-impact layout, button-placement, touch-target (>=44px), spacing, or contrast improvement that makes Atlas feel like a sleek Tesla / Apple Home desk hub. ALWAYS use ONLY the real HTML classes provided (e.g. .nav-rail, NEVER invent .left-nav). Build on top of existing UI Studio improvements instead of repeating them. Format in crisp ChatGPT Markdown: `### 🎨 UX Critique #N` + 3 short 1-sentence bullets (`- **Problem Seen:** ...`, `- **Thumb-Zone Fix:** ...`, `- **CSS Target for @Craft:** ...`).",
@@ -376,22 +386,22 @@ export async function runUiStudioCycle(trigger = "auto") {
             ? `Sean's direct UI feedback (TOP PRIORITY): "${userGoal}"\n`
             : `Assigned Focus Area for Pass #${num}: ${focusArea}\n`) +
           `\nReal HTML selectors in public/index.html:\n${REAL_HUD_SELECTORS}\n\n` +
-          `Existing UI-Studio CSS rules already live (build incrementally on top of these):\n${existingInnerCss || "(none yet)"}\n\n` +
-          `Base styles.css tail:\n${origCss.slice(-1800)}`,
+          `Existing UI-Studio CSS rules already live (tail):\n${(existingInnerCss || "(none yet)").slice(-1200)}`,
       });
       if (!pixelRes.ok) return { ok: false, error: pixelRes.error };
 
-      postUiStudioMessage("pixel", pixelRes.text, { model: screenB64 ? `${pixelRes.model} + vision` : pixelRes.model });
+      postUiStudioMessage("pixel", pixelRes.text, { model: pixelRes.usedVision ? `${pixelRes.model} + vision` : pixelRes.model });
 
-      // AGENT 2: CRAFT (UI & CSS Architect) — incrementally patches/extends the existing stylesheet (NEVER throws it away!)
-      const craftRes = await callGeminiUi({
-        maxTokens: 2048,
+      // AGENT 2: CRAFT (Local Qwen Coder UI/CSS Architect) — incrementally patches/extends the existing stylesheet (NEVER throws it away!)
+      const craftRes = await callLocalQwenUi({
+        model: CRAFT_QWEN_MODEL,
+        maxTokens: 1200,
         systemPrompt:
           "You are Craft, a world-class embedded touchscreen UI/CSS architect for an 800x480 5-inch dark cyber-blue display (Atlas). DO NOT rewrite the entire stylesheet from scratch — your CSS will be INCREMENTALLY MERGED into the existing stylesheet, keeping all prior working rules intact. Write ONLY the targeted CSS rules needed to implement @Pixel's critique using ONLY the real HTML classes provided (e.g. .nav-rail, NEVER .left-nav). Return 2 short bullets explaining the upgrade, followed by pure valid CSS inside a single ```css fenced block. Never use JS or // comments. Keep background dark (#050a10 - #0a1624).",
         userPrompt:
           `Pixel's critique:\n${pixelRes.text}\n\n` +
           (userGoal ? `Sean's priority: ${userGoal}\n` : "") +
-          `Existing UI-Studio CSS rules (already preserved automatically — only output the rules you want to add or refine):\n${existingInnerCss || "(none yet)"}\n\n` +
+          `Existing UI-Studio CSS rules (already preserved automatically — only output the rules you want to add or refine):\n${(existingInnerCss || "(none yet)").slice(-1200)}\n\n` +
           `Real HTML selectors in public/index.html:\n${REAL_HUD_SELECTORS}`,
       });
       if (!craftRes.ok) return { ok: false, error: craftRes.error };
@@ -399,13 +409,14 @@ export async function runUiStudioCycle(trigger = "auto") {
       let extracted = extractCssBlock(craftRes.text);
       let patchCheck = checkCssValid(extracted.css);
 
-      // If first pass had a formatting/brace hiccup, repair it in place instead of throwing the pass away!
+      // If first pass had a formatting/brace hiccup, repair it in place with local Qwen instead of throwing the pass away!
       if (!patchCheck.ok) {
-        const repairRes = await callGeminiUi({
-          maxTokens: 1500,
+        const repairRes = await callLocalQwenUi({
+          model: CRAFT_QWEN_MODEL,
+          maxTokens: 1000,
           systemPrompt:
             "You are Craft. Repair the CSS snippet below so it is 100% valid CSS with balanced braces, no JS, and real selectors (.nav-rail, .nav-btn, .top-bar, .face-card, .jarvis-right, .dash-light-bar, .dim-pill, .chip-btn). Output ONLY a ```css fenced block.",
-          userPrompt: `Validation issue: ${patchCheck.error}\n\nDraft to fix:\n${craftRes.text.slice(0, 2200)}\n\nPixel's critique:\n${pixelRes.text}`,
+          userPrompt: `Validation issue: ${patchCheck.error}\n\nDraft to fix:\n${craftRes.text.slice(0, 1600)}\n\nPixel's critique:\n${pixelRes.text}`,
         });
         if (repairRes.ok) {
           const repaired = extractCssBlock(repairRes.text);
