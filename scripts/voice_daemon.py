@@ -84,7 +84,7 @@ class VoiceState:
         self.mic_restart = threading.Event()
         self.mic_device = MIC_DEVICE
         self.cam_device = CAM_DEVICE
-        self.mic_gain_pct = 55
+        self.mic_gain_pct = 72
         self.manual_sink_override = False
         self.last_usb_sink_seen = set()
         self.tts_until = 0.0
@@ -107,12 +107,11 @@ def normalize_speech(samples: np.ndarray) -> np.ndarray:
     if peak > 0.01:
         gain = min(0.70 / peak, 8.0)
         x = np.clip(x * gain, -1.0, 1.0)
-    # Moonshine returns empty string if leading silence >= ~800ms.
-    # Auto-trim so there is strictly ~150ms before first speech and ~200ms after last speech!
-    active = np.where(np.abs(x) >= 0.06)[0]
+    # Auto-trim softly so quiet starting consonants ("V...", "C...", "H...") are NEVER chopped off!
+    active = np.where(np.abs(x) >= 0.03)[0]
     if len(active) > 0:
-        start = max(0, int(active[0]) - int(SAMPLE_RATE * 0.15))
-        end = min(len(x), int(active[-1]) + int(SAMPLE_RATE * 0.20))
+        start = max(0, int(active[0]) - int(SAMPLE_RATE * 0.25))
+        end = min(len(x), int(active[-1]) + int(SAMPLE_RATE * 0.25))
         x = x[start:end]
     pad = np.zeros(int(SAMPLE_RATE * 0.05), dtype=np.float32)
     return np.concatenate([pad, x, pad])
@@ -372,7 +371,7 @@ def persistent_mic_loop():
                 if vad_wake.is_speech_detected():
                     if not wake_started:
                         wake_started = True
-                        wake_onset_idx = max(0, len(wake_buf) - 6)
+                        wake_onset_idx = max(0, len(wake_buf) - 16)
                     vstate.wake_state = "recording"
                 elif not awaiting_followup:
                     vstate.wake_state = "listening"
