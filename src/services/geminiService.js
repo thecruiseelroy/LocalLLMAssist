@@ -479,8 +479,11 @@ function hasMultipleDeviceDomains(lowerQ) {
   if (QUESTION_PREFIX_RE.test(trimmed)) return false;
   if (!HAS_CONJUNCTION_RE.test(trimmed)) return false;
 
-  const requiredCount = APP_TRIGGER_RE.test(trimmed) ? 1 : 2;
   const totalDomains = DEVICE_DOMAIN_RES.length;
+  const requiredCount = APP_TRIGGER_RE.test(trimmed) ? 1 : 2;
+
+  if (totalDomains < requiredCount) return false;
+
   let count = 0;
 
   for (let i = 0; i < totalDomains; i++) {
@@ -489,7 +492,9 @@ function hasMultipleDeviceDomains(lowerQ) {
     }
 
     const domainRe = DEVICE_DOMAIN_RES[i];
-    if (domainRe.global) domainRe.lastIndex = 0;
+    if (domainRe.global) {
+      domainRe.lastIndex = 0;
+    }
 
     if (domainRe.test(trimmed)) {
       count++;
