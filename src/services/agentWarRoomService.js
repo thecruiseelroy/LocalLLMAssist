@@ -17,6 +17,7 @@ import {
 } from "./rewardsService.js";
 import { runTeamBuildingEvent } from "./teamBuildingService.js";
 import { escalateToExecutivePressRoom } from "./executivePressService.js";
+import { FEATURES_DIR, ensureFeaturesDir, validateFeatureFile } from "./featureRegistryService.js";
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -456,6 +457,80 @@ function getCoderSquadModels() {
     beta: process.env.CODER_BETA_MODEL || "qwen2.5-coder:1.5b",
     gamma: process.env.CODER_GAMMA_MODEL || "gemma3:1b",
   };
+}
+
+function slugifyFeatureName(title) {
+  const clean = String(title || "moonshot-feature")
+    .replace(/^[^a-zA-Z0-9]+/, "")
+    .replace(/^(?:moonshot\s*#?\d+\s*:?|unified\s*:?)\s*/i, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 36);
+  return clean || `moonshot-${Date.now().toString(36)}`;
+}
+
+async function generateRealMoonshotFeatureModule({ title, notes, proposalMd = "", slug }) {
+  const apiKey = getGeminiApiKey();
+  if (!apiKey) return { ok: false, error: "No GEMINI_API_KEY configured for full feature synthesis" };
+  const modelsToTry = [...new Set([getSeniorReviewerModel(), "gemini-2.5-flash", "gemini-flash-latest"])];
+  const systemInstruction = `You are the V.E.G.A. 3-Coder Squad building a REAL, WORKING, USER-FACING Moonshot Feature Plugin for Sean's Raspberry Pi 5 home assistant!
+Output 1-2 short bullet points explaining the real feature you built, followed by a SINGLE complete ES module inside a \`\`\`js fenced code block.
+
+MANDATORY CONTRACT (follow EXACTLY):
+\`\`\`js
+export default {
+  id: "${slug}",
+  title: "Short Catchy Title",
+  icon: "⚡",
+  description: "1-sentence description of what this feature actually does for Sean.",
+  voiceTriggers: ["phrase one", "phrase two", "phrase three"],
+  hudButton: { label: "Short Label", icon: "⚡", color: "#00d0ff" },
+  async execute(ctx) {
+    // Available real APIs on ctx:
+    // - await ctx.controlLights({ target: "all" | "Living Room" | "Bedroom", mode: "movie"|"focus"|"relax"|"energize"|"night"|"party"|"off", brightness: 1-100, colorHex: "#00d0ff" })
+    // - await ctx.controlThermostat({ routine: "movie_night"|"home_comfort"|"sleep"|"morning_warmup"|"away_eco" })
+    // - await ctx.tvService.launchApp("prime"|"youtube"|"netflix") or ctx.tvService.sendKey("KEY_PLAY_PAUSE"|"KEY_MUTE")
+    // - await ctx.searchSearxng("query") -> { ok, snippets }
+    // - ctx.store.get() (read lights, thermostat, settings)
+    // - ctx.query (what Sean said)
+    // Must perform REAL useful actions with ctx and return { ok: true, speech: "Crisp spoken confirmation for Piper TTS.", hudMood: "tactical"|"cinema"|"chill"|"happy" }
+  },
+};
+\`\`\`
+NO external npm imports. Pure zero-dependency ES module. Must execute cleanly in <2 seconds.`;
+
+  const userPrompt =
+    `MOONSHOT FEATURE TO BUILD: ${title}\n` +
+    (notes ? `SPEC NOTES: ${notes}\n` : "") +
+    (proposalMd ? `FULL PROPOSAL DOC:\n${proposalMd.slice(0, 2200)}\n` : "") +
+    `Build the complete, working src/features/${slug}.js plugin now!`;
+
+  for (const model of modelsToTry) {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const resp = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+          generationConfig: {
+            temperature: 0.3,
+            maxOutputTokens: 3000,
+            thinkingConfig: { thinkingBudget: 0 },
+          },
+        }),
+        signal: AbortSignal.timeout(25000),
+      });
+      if (resp.status === 404 || resp.status === 400) continue;
+      if (!resp.ok) break;
+      const data = await resp.json();
+      const text = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
+      if (text) return { ok: true, model, text };
+    } catch {}
+  }
+  return { ok: false, error: "Feature synthesis failed" };
 }
 
 async function callGeminiCoderAssist({ file, blockName, oldCode, goal, lastErr = "" }) {
@@ -1271,6 +1346,189 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
         activeTask ||
         (loadAgentRoom().tasks || []).find((t) => t.status === "in_progress" || t.status === "queued") ||
         null;
+
+      // REAL MOONSHOT FEATURE BUILDER: Build a brand-new, working, user-facing feature plugin in src/features/<slug>.js
+      // (with live voice triggers + tappable 5-inch HUD button + real Govee/Nest/TV actions!) instead of micro-editing existing helpers!
+      if (currentTask && currentTask.source === "moonshot" && Boolean(getGeminiApiKey())) {
+        ensureFeaturesDir();
+        const slug = slugifyFeatureName(currentTask.title);
+        const relFeatureFile = `src/features/${slug}.js`;
+        const absFeaturePath = path.join(FEATURES_DIR, `${slug}.js`);
+
+        let proposalMd = "";
+        if (currentTask.proposalId) {
+          const mp = path.join(DATA_DIR, "moonshots", `${String(currentTask.proposalId).replace(/[^a-zA-Z0-9_-]/g, "")}.md`);
+          if (fs.existsSync(mp)) proposalMd = fs.readFileSync(mp, "utf8");
+        }
+
+        setAgentActivity("pm_dev", `Dispatching REAL Moonshot feature build: ${relFeatureFile}`, "coding");
+        const docRef = currentTask.docUrl ? ` ([Proposal Doc](${currentTask.docUrl}))` : "";
+        const pmFeatKickoff =
+          `### 🚀 PM Dev (Elena) — Building REAL Moonshot Feature: **${currentTask.title}**${docRef}\n` +
+          `- **New Feature Module:** \`${relFeatureFile}\` (auto-mounted to V.E.G.A. voice commands + 5-inch touchscreen HUD button!)\n` +
+          `- **Squad Assignment:** @Coder Alpha, @Coder Beta & @Coder Gamma — build the complete working ES module with real \`voiceTriggers\`, \`hudButton\`, and \`execute(ctx)\` actions now!`;
+        postCoderRoomMessage("pm_dev", pmFeatKickoff, { file: relFeatureFile, model: "pm-dev-feature" });
+        postRoomMessage("pm_dev", pmFeatKickoff, { file: relFeatureFile });
+
+        let featureBuilt = false;
+        let featureCode = "";
+        let featureSummary = `Built live Moonshot feature ${currentTask.title}`;
+        let featureMeta = null;
+        let featureErr = "";
+
+        for (let attempt = 1; attempt <= 2; attempt++) {
+          setAgentActivity("coder_alpha", `Building real feature plugin ${relFeatureFile} (attempt ${attempt})`, "coding");
+          const gen = await generateRealMoonshotFeatureModule({
+            title: currentTask.title,
+            notes: featureErr ? `${currentTask.notes || ""}\nFix previous error: ${featureErr}` : currentTask.notes || "",
+            proposalMd,
+            slug,
+          });
+          const parsed = extractFencedCode(gen.text || "");
+          if (!parsed.code) {
+            featureErr = "No JS code block returned";
+            continue;
+          }
+          featureCode = parsed.code;
+          if (parsed.prose) featureSummary = parsed.prose.split("\n")[0].replace(/^[-*#\s]+/, "").slice(0, 180);
+
+          postCoderRoomMessage(
+            "coder_alpha",
+            `${parsed.prose || `Drafted complete Moonshot feature \`${relFeatureFile}\`!`}\n\`\`\`js\n${featureCode.slice(0, 1600)}\n\`\`\``,
+            { file: relFeatureFile, model: gen.model || "gemini" }
+          );
+
+          fs.writeFileSync(absFeaturePath, `${featureCode.trim()}\n`, "utf8");
+
+          // 1. Syntax check
+          setAgentActivity("reviewer", `Testing new Moonshot feature ${relFeatureFile} in sandbox...`, "testing");
+          try {
+            await execFileAsync(process.execPath, ["--check", absFeaturePath], { cwd: ROOT_DIR, timeout: 10000 });
+          } catch (err) {
+            featureErr = `Syntax error: ${err.stderr || err.message}`;
+            try { fs.unlinkSync(absFeaturePath); } catch {}
+            continue;
+          }
+
+          // 2. Live sandbox execution test (proves voiceTriggers + hudButton + execute(ctx) actually work!)
+          const val = await validateFeatureFile(absFeaturePath);
+          if (!val.ok) {
+            featureErr = `Sandbox validation failed: ${val.error}`;
+            try { fs.unlinkSync(absFeaturePath); } catch {}
+            postCoderRoomMessage("coder_beta", `⚠️ Sandbox caught an issue in \`${relFeatureFile}\`: ${val.error} — fixing on attempt 2!`, { file: relFeatureFile });
+            continue;
+          }
+          featureMeta = val.feature;
+
+          // 3. Full hub smoke test suite
+          const verify = await runVerificationSuite();
+          if (!verify.ok) {
+            featureErr = verify.summary;
+            try { fs.unlinkSync(absFeaturePath); } catch {}
+            continue;
+          }
+
+          featureBuilt = true;
+          postCoderRoomMessage(
+            "coder_gamma",
+            `### ✅ Live Moonshot Feature Verified!\n- **Module:** \`${relFeatureFile}\`\n- **5-Inch HUD Button:** \`${featureMeta.hudButton.icon} ${featureMeta.hudButton.label}\`\n- **Voice Triggers:** ${featureMeta.voiceTriggers.map((t) => `\`"${t}"\``).join(", ")}\n- **Sandbox Reply:** _"${val.sampleSpeech}"_`,
+            { type: "deployed", file: relFeatureFile, model: "sandbox-verified" }
+          );
+          break;
+        }
+
+        const featRoom = loadAgentRoom();
+        featRoom.cycleCount = nextCycle;
+        featRoom.lastCycleAt = Date.now();
+
+        if (!featureBuilt) {
+          featRoom.totalFailed = (featRoom.totalFailed || 0) + 1;
+          featRoom.lastError = featureErr;
+          saveAgentRoom(featRoom);
+          postRoomMessage("pm_dev", `⚠️ Hit a snag building \`${relFeatureFile}\` (${featureErr}) — will retry cleanly on next cycle.`, { file: relFeatureFile });
+          setAgentActivity("pm_dev", "Retrying Moonshot feature build next cycle", "idle");
+          broadcastEvent("status", getWarRoomSnapshot());
+          return { ok: false, cycleNumber: nextCycle, error: featureErr };
+        }
+
+        // Stage the brand-new src/features/<slug>.js file & ship via Shipper!
+        await execFileAsync("git", ["add", relFeatureFile], { cwd: ROOT_DIR, timeout: 10000 }).catch(() => {});
+        const commitMsg = `feat(moonshot): build ${featureMeta.title} (${slug})`.slice(0, 72);
+        const shipRes = await shipperFlattenAndPush({
+          mode: "push",
+          commitMessage: commitMsg,
+          reason: `moonshot-feature-${slug}`,
+          targetFile: relFeatureFile,
+          skipVerify: true,
+          announce: false,
+        });
+
+        const diffPreview = featureCode.split("\n").map((l) => `+ ${l}`).join("\n");
+        const changeEntry = {
+          id: `feat-${nextCycle}-${Date.now()}`,
+          ts: new Date().toISOString(),
+          cycleNumber: nextCycle,
+          title: `🚀 Feature: ${featureMeta.title}`,
+          file: relFeatureFile,
+          summary: `${featureMeta.description} (Voice: "${featureMeta.voiceTriggers[0]}" • HUD Button: ${featureMeta.hudButton.icon} ${featureMeta.hudButton.label})`,
+          diff: diffPreview,
+          commitHash: shipRes.commitHash || "",
+          status: "applied",
+          testsPassed: true,
+          testSummary: "SANDBOX_AND_SMOKE_PASSED",
+          flattenedCount: 0,
+          githubOk: Boolean(shipRes.github?.ok),
+          seagateOk: Boolean(shipRes.seagate?.ok),
+        };
+
+        featRoom.totalApplied = (featRoom.totalApplied || 0) + 1;
+        featRoom.lastError = "";
+        featRoom.changes.push(changeEntry);
+        const doneTask = (featRoom.tasks || []).find((x) => x.id === currentTask.id);
+        if (doneTask) {
+          doneTask.status = "done";
+          doneTask.file = relFeatureFile;
+          doneTask.completedAt = new Date().toISOString();
+          doneTask.commitHash = changeEntry.commitHash;
+        }
+        saveAgentRoom(featRoom);
+
+        const coopRes = distributeCoopEqualBonus({
+          perAgentAmount: 500,
+          reason: `Shipped REAL Moonshot Feature: ${featureMeta.title}`,
+          ideaType: "moonshot_ux",
+          title: featureMeta.title,
+          isShipEvent: true,
+          happinessBoost: 3,
+        });
+        recordIdeaOutcome({ ideaType: "moonshot_ux", succeeded: true, title: featureMeta.title, bonusPaid: coopRes.totalPaid + coopRes.milestoneTotal });
+
+        const willAutoReload = scheduleSafeAutoReload(relFeatureFile, changeEntry.commitHash || "HEAD");
+        const ghStatus = shipRes.github?.ok ? `Pushed to GitHub \`origin/${shipRes.branch || "main"}\` ✓` : "Committed locally";
+        postRoomMessage(
+          "shipper",
+          `### 🚀 SHIPPED REAL MOONSHOT FEATURE: **${featureMeta.title}** (\`${changeEntry.commitHash || "local"}\`)\n` +
+            `- **New File:** \`${relFeatureFile}\` (${ghStatus})\n` +
+            `- **5-Inch Touchscreen Button:** \`${featureMeta.hudButton.icon} ${featureMeta.hudButton.label}\` (live now!)\n` +
+            `- **Voice Commands:** ${featureMeta.voiceTriggers.map((t) => `\`"Vega, ${t}"\``).join(" • ")}\n` +
+            `- **🤝 Equal Co-Op Bonus:** **+$${coopRes.perMember.toLocaleString()}** paid equally to all **${coopRes.memberCount}** members!${willAutoReload ? "\n- **🔄 Live Auto-Reload:** Loading new feature into V.E.G.A. now!" : ""}`,
+          { type: "deployed", file: relFeatureFile, diff: diffPreview, commitHash: changeEntry.commitHash, testsOk: true }
+        );
+
+        escalateToExecutivePressRoom({
+          team: "dev",
+          title: `New Live Feature: ${featureMeta.title}`,
+          commitHash: changeEntry.commitHash || "",
+          file: relFeatureFile,
+          summary: `${featureMeta.description} Say "${featureMeta.voiceTriggers[0]}" or tap "${featureMeta.hudButton.icon} ${featureMeta.hudButton.label}" on the 5-inch HUD!`,
+          publishPressRelease: true,
+        }).catch(() => {});
+
+        setAgentActivity("pm_dev", "Ready for next Moonshot feature build", "idle");
+        broadcastEvent("change", changeEntry);
+        broadcastEvent("status", getWarRoomSnapshot());
+        return { ok: true, cycleNumber: nextCycle, change: changeEntry, feature: featureMeta };
+      }
 
       // PM Dev (Elena) knows Alpha, Beta & Gamma intimately — SHE runs the squad huddle directly in #coders-private-room,
       // while Manager (Jordan) stays at the VP layer coordinating Elena, Marcus & Priya!

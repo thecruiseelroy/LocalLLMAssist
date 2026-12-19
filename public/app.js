@@ -270,6 +270,37 @@ function renderJarvisFeed() {
 
   feed.replaceChildren(fragment);
   feed.scrollTo({ top: feed.scrollHeight, behavior: "smooth" });
+
+  // Render live Moonshot features shipped by the Coder Squad as tappable buttons on the 5-inch HUD!
+  const msBar = document.getElementById("moonshotChipsBar");
+  const feats = state.data?.features || [];
+  if (msBar) {
+    if (!feats.length) {
+      msBar.style.display = "none";
+    } else {
+      msBar.style.display = "flex";
+      const frag = document.createDocumentFragment();
+      for (const f of feats.slice(0, 6)) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "chip-btn";
+        b.style.borderColor = f.hudButton?.color || "#c084fc";
+        b.textContent = `${f.hudButton?.icon || f.icon || "🚀"} ${f.hudButton?.label || f.title}`;
+        b.title = f.description || f.title;
+        b.onclick = async () => {
+          try {
+            const res = await api(`/api/features/${encodeURIComponent(f.id)}/run`, "POST", {});
+            if (res?.speech && typeof speakResponse === "function") speakResponse(res.speech);
+            await refreshState();
+          } catch (err) {
+            console.error("Moonshot feature error:", err);
+          }
+        };
+        frag.appendChild(b);
+      }
+      msBar.replaceChildren(frag);
+    }
+  }
 }
 
 function renderLights() {

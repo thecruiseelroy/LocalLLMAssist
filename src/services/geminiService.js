@@ -6,6 +6,7 @@ import { connectSteam, submitSteamPin } from "./steamService.js";
 import { lookupFactCache, saveFactCache } from "./factCacheService.js";
 import { buildCompactProfileContext, loadLearnedSkills } from "./profileService.js";
 import { searchYouTubeVideos, getCuratedVideosForSean } from "./youtubeService.js";
+import { matchVoiceFeature, runFeatureById } from "./featureRegistryService.js";
 
 const DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434";
 const DEFAULT_OLLAMA_MODEL = "qwen3.5:0.8b";
@@ -122,10 +123,10 @@ export async function captureCameraBase64(voiceDaemonUrl = typeof DEFAULT_VOICE_
   let signal;
 
   if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
-    signal = AbortSignal.timeout(800);
+    signal = AbortSignal.timeout(4000);
   } else if (typeof AbortController !== "undefined") {
     controller = new AbortController();
-    timeoutId = setTimeout(() => controller.abort(), 800);
+    timeoutId = setTimeout(() => controller.abort(), 4000);
     signal = controller.signal;
   }
 
@@ -753,7 +754,7 @@ export async function dispatchJarvisAction(actObj) {
 export async function runJarvisCommand(query, opts = {}) {
   globalThis.__vegaYieldWarRoom?.(true);
   try {
-    const defaultTimeoutMs = opts.timeoutMs ?? 4000;
+    const defaultTimeoutMs = opts.timeoutMs ?? 25000;
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), defaultTimeoutMs);
 
@@ -809,8 +810,29 @@ async function runJarvisCommandInner(query, opts = {}) {
 
   const forceRefresh = /\b(search again|check again|refresh|force search)\b/.test(lowerQ);
 
-  // Instant 0ms deterministic path for greetings, time/date, single OR multi-step home controls
+  // Instant 0ms deterministic path for greetings, time/date, Moonshot features, single OR multi-step home controls
   if (!explicitVision) {
+    const matchedFeature = await matchVoiceFeature(query);
+    if (matchedFeature) {
+      const fRes = await runFeatureById(matchedFeature.id, {
+        query,
+        controlLights,
+        controlThermostat,
+        tvService,
+        store,
+        searchSearxng,
+      });
+      const speech = sanitizeSpeech(fRes.speech, `${matchedFeature.title} activated.`);
+      store.appendJarvisLog("jarvis", speech, `moonshot:${matchedFeature.id}`);
+      return {
+        ok: fRes.ok,
+        action: `moonshot:${matchedFeature.id}`,
+        speech,
+        hudMood: fRes.hudMood || "",
+        summary: `Moonshot: ${matchedFeature.title}`,
+        model: `moonshot-feature (${matchedFeature.id})`,
+      };
+    }
     const multiFast = parseMultiDeterministic(query);
     if (multiFast) {
       const result = await dispatchJarvisAction(multiFast);

@@ -59,6 +59,7 @@ import { getRewardsSnapshot, grantSeanBonus } from "./services/rewardsService.js
 import { getTeamBuildingSnapshot, runTeamBuildingEvent } from "./services/teamBuildingService.js";
 import { getQaRoomSnapshot, postQaRoomMessage, runQaReviewAudit } from "./services/qaReviewService.js";
 import { getPressRoomSnapshot, postPressRoomMessage, escalateToExecutivePressRoom } from "./services/executivePressService.js";
+import { listFeaturesMetadata, runFeatureById } from "./services/featureRegistryService.js";
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -362,10 +363,29 @@ export function createServer() {
         return sendJson(res, 200, result);
       }
 
+      if (req.method === "GET" && pathname === "/api/features") {
+        return sendJson(res, 200, { ok: true, features: await listFeaturesMetadata() });
+      }
+      if (req.method === "POST" && pathname.startsWith("/api/features/") && pathname.endsWith("/run")) {
+        const id = pathname.slice("/api/features/".length, -"/run".length);
+        const body = await readJsonBody(req);
+        const result = await runFeatureById(id, {
+          query: body.query || "",
+          controlLights,
+          controlThermostat,
+          tvService,
+          store,
+          searchSearxng: (q) => import("./services/geminiService.js").then((m) => m.searchSearxng(q)),
+        });
+        if (result.speech) store.appendJarvisLog("jarvis", result.speech, `moonshot:${id}`);
+        return sendJson(res, result.ok ? 200 : 400, result);
+      }
+
       // Full dashboard state snapshot
       if (req.method === "GET" && pathname === "/api/state") {
         const s = store.get();
         const voice = await checkVoiceHealth(s.settings.voiceDaemonUrl);
+        const features = await listFeaturesMetadata();
         return sendJson(res, 200, {
           tv: tvService.getStatus(),
           devices: s.devices,
@@ -378,6 +398,7 @@ export function createServer() {
           recommendations: s.recommendations,
           tasteSummary: s.tasteSummary,
           jarvisLog: s.jarvisLog,
+          features,
           settings: {
             aiProvider: "ollama",
             ollamaUrl: s.settings.ollamaUrl || "http://127.0.0.1:11434",

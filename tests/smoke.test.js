@@ -338,6 +338,13 @@ try {
   assert.equal(pressBody.ok, true);
   assert.ok(pressBody.brief?.body.includes("Press Release"));
 
+  // 18. Live Moonshot Feature Plugin Registry endpoint
+  const featsRes = await fetch(`${base}/api/features`);
+  assert.equal(featsRes.status, 200);
+  const featsBody = await featsRes.json();
+  assert.equal(featsBody.ok, true);
+  assert.ok(Array.isArray(featsBody.features));
+
   console.log("ALL_SMOKE_TESTS_PASSED");
 } finally {
   server.close();
