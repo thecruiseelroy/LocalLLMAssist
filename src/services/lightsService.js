@@ -102,8 +102,40 @@ const COLOR_MAP = {
   purple: { label: "Purple", isKelvin: false, r: 160, g: 32, b: 240, kelvin: 0, suggestedBrightness: -1 },
   magenta: { label: "Magenta", isKelvin: false, r: 255, g: 0, b: 180, kelvin: 0, suggestedBrightness: -1 },
   pink: { label: "Pink", isKelvin: false, r: 255, g: 80, b: 170, kelvin: 0, suggestedBrightness: -1 },
+  "hot pink": { label: "Hot Pink", isKelvin: false, r: 255, g: 20, b: 147, kelvin: 0, suggestedBrightness: -1 },
+  rose: { label: "Rose", isKelvin: false, r: 255, g: 60, b: 120, kelvin: 0, suggestedBrightness: -1 },
+  coral: { label: "Coral", isKelvin: false, r: 255, g: 95, b: 80, kelvin: 0, suggestedBrightness: -1 },
+  sunset: { label: "Sunset", isKelvin: false, r: 255, g: 85, b: 25, kelvin: 0, suggestedBrightness: -1 },
+  lime: { label: "Lime", isKelvin: false, r: 150, g: 255, b: 0, kelvin: 0, suggestedBrightness: -1 },
+  forest: { label: "Forest", isKelvin: false, r: 20, g: 160, b: 60, kelvin: 0, suggestedBrightness: -1 },
+  turquoise: { label: "Turquoise", isKelvin: false, r: 48, g: 213, b: 200, kelvin: 0, suggestedBrightness: -1 },
+  ocean: { label: "Ocean", isKelvin: false, r: 0, g: 130, b: 255, kelvin: 0, suggestedBrightness: -1 },
+  "sky blue": { label: "Sky Blue", isKelvin: false, r: 80, g: 190, b: 255, kelvin: 0, suggestedBrightness: -1 },
+  navy: { label: "Navy", isKelvin: false, r: 15, g: 35, b: 180, kelvin: 0, suggestedBrightness: -1 },
+  violet: { label: "Violet", isKelvin: false, r: 140, g: 0, b: 255, kelvin: 0, suggestedBrightness: -1 },
   lavender: { label: "Lavender", isKelvin: false, r: 180, g: 130, b: 255, kelvin: 0, suggestedBrightness: -1 },
 };
+
+export function describeLightsStatus(target = "all") {
+  const lights = store.get().lights || [];
+  const t = String(target || "all").toLowerCase();
+  const matched =
+    t === "all"
+      ? lights
+      : lights.filter(
+          (l) =>
+            String(l.roomName || "").toLowerCase().includes(t) ||
+            String(l.name || "").toLowerCase().includes(t)
+        );
+  const list = matched.length ? matched : lights;
+  if (!list.length) return "No lights are configured yet.";
+  const onList = list.filter((l) => l.on);
+  if (!onList.length) return `${target === "all" ? "All" : target} lights are currently off.`;
+  const sample = onList[0];
+  const colorDesc = sample.colorName || sample.colorHex || "Warm White";
+  const pct = typeof sample.brightness === "number" ? `${sample.brightness}%` : "on";
+  return `${target === "all" ? "Your" : target} lights are on — ${colorDesc} at ${pct} brightness.`;
+}
 
 export function resolveMode(input) {
   if (!input) return null;
@@ -347,8 +379,9 @@ export async function controlLights({ target = "all", power, brightness, color, 
       });
 
       if (spec) {
+        light.colorName = spec.label;
         if (spec.isKelvin) {
-          light.colorHex = "#FFF3E0";
+          light.colorHex = spec.kelvin >= 5500 ? "#E3F2FD" : "#FFD699";
           await applyToBulb(light, {
             lanPayload: { msg: { cmd: "colorwc", data: { color: { r: 0, g: 0, b: 0 }, colorTemInKelvin: spec.kelvin } } },
             cloudType: "devices.capabilities.color_setting",

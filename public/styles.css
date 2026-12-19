@@ -1322,3 +1322,48 @@ body.face-fullscreen .face-fs-bar {
 .kbd-key.wide {
   flex: 2.2;
 }
+
+/* Main Dashboard Full-Range Light Dimmer & Color Swatch Bar */
+.dash-light-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  margin-bottom: 6px;
+  background: rgba(9, 20, 34, 0.9);
+  border: 1px solid #1a3b58;
+  border-radius: 10px;
+}
+.dash-light-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+.dash-light-bar input[type="range"] {
+  flex: 1;
+  min-width: 80px;
+  accent-color: #00d0ff;
+  cursor: pointer;
+}
+.dash-dim-val {
+  font-size: 0.78rem;
+  color: #7dd3fc;
+  min-width: 34px;
+  text-align: right;
+}
+.dash-swatches {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.swatch.sm {
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  cursor: pointer;
+  padding: 0;
+}

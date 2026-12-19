@@ -344,12 +344,31 @@ function renderLights() {
     for (const b of d.lights || []) {
       const chip = document.createElement("div");
       chip.className = `bulb-chip ${b.on ? "on" : ""}`;
-      chip.innerHTML = `<span>${escapeHtml(b.name)}</span><span style="color:${b.on ? "var(--green)" : "var(--muted)"}">${
-        b.on ? `${b.brightness}%` : "OFF"
+      const hex = b.colorHex || "#FFD699";
+      const label = b.colorName || (b.on ? hex : "OFF");
+      chip.innerHTML = `<span style="display:inline-flex;align-items:center;gap:5px"><span style="width:9px;height:9px;border-radius:50%;background:${b.on ? escapeHtml(hex) : "#334155"};box-shadow:${b.on ? `0 0 6px ${escapeHtml(hex)}` : "none"}"></span>${escapeHtml(b.name)}</span><span style="color:${b.on ? "var(--green)" : "var(--muted)"}">${
+        b.on ? `${escapeHtml(label)} ${b.brightness}%` : "OFF"
       }</span>`;
       stripFragment.appendChild(chip);
     }
     strip.appendChild(stripFragment);
+  }
+
+  // Sync main dashboard dimmer + live color dot
+  const activeBulb = (d.lights || []).find((b) => b.on) || (d.lights || [])[0];
+  const dashDim = document.getElementById("dashDimmer");
+  const dashVal = document.getElementById("dashDimVal");
+  const dashDot = document.getElementById("dashLightColorDot");
+  if (activeBulb && dashDim && dashVal) {
+    const pct = activeBulb.on ? Number(activeBulb.brightness || 0) : 0;
+    dashDim.value = pct;
+    dashVal.textContent = pct === 0 ? "OFF" : `${pct}%`;
+    if (dashDot) {
+      const c = activeBulb.on ? activeBulb.colorHex || "#FFD699" : "#334155";
+      dashDot.style.background = c;
+      dashDot.style.boxShadow = activeBulb.on ? `0 0 8px ${c}` : "none";
+      dashDot.title = activeBulb.on ? `${activeBulb.colorName || c} (${pct}%)` : "Lights OFF";
+    }
   }
 }
 
@@ -853,16 +872,39 @@ document.getElementById("btnLightsScan").onclick = async () => {
 };
 document.getElementById("brightSlider").onchange = async (e) => {
   const val = Number(e.target.value);
-  document.getElementById("brightVal").textContent = `${val}%`;
-  await api("/api/lights/control", "POST", { target: state.selectedRoom, brightness: val });
+  document.getElementById("brightVal").textContent = val === 0 ? "OFF" : `${val}%`;
+  if (val === 0) {
+    await api("/api/lights/control", "POST", { target: state.selectedRoom, power: "off" });
+  } else {
+    await api("/api/lights/control", "POST", { target: state.selectedRoom, brightness: val });
+  }
   await refreshState();
 };
 document.getElementById("brightSlider").oninput = (e) => {
-  document.getElementById("brightVal").textContent = `${e.target.value}%`;
+  const val = Number(e.target.value);
+  document.getElementById("brightVal").textContent = val === 0 ? "OFF" : `${val}%`;
 };
+const dashDimmerEl = document.getElementById("dashDimmer");
+if (dashDimmerEl) {
+  dashDimmerEl.oninput = (e) => {
+    const val = Number(e.target.value);
+    const lbl = document.getElementById("dashDimVal");
+    if (lbl) lbl.textContent = val === 0 ? "OFF" : `${val}%`;
+  };
+  dashDimmerEl.onchange = async (e) => {
+    const val = Number(e.target.value);
+    if (val === 0) {
+      await api("/api/lights/control", "POST", { target: "all", power: "off" });
+    } else {
+      await api("/api/lights/control", "POST", { target: "all", brightness: val });
+    }
+    await refreshState();
+  };
+}
 document.querySelectorAll(".swatch").forEach((s) => {
   s.onclick = async () => {
-    await api("/api/lights/control", "POST", { target: state.selectedRoom, color: s.dataset.color });
+    const targetRoom = s.closest("#dashLightBar") ? "all" : state.selectedRoom;
+    await api("/api/lights/control", "POST", { target: targetRoom, color: s.dataset.color });
     await refreshState();
   };
 });

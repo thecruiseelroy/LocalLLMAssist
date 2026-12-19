@@ -166,15 +166,32 @@
 
               <div class="jarvis-feed" id="jarvisFeed"></div>
 
+              <div class="dash-light-bar" id="dashLightBar">
+                <span class="dash-light-dot" id="dashLightColorDot" style="background:#FFD699" title="Current Light Color"></span>
+                <input id="dashDimmer" type="range" min="0" max="100" value="65" title="Full-Range Light Dimmer (0-100%)" />
+                <strong id="dashDimVal" class="dash-dim-val">65%</strong>
+                <div class="dash-swatches">
+                  <button class="swatch sm" style="background:#FFD699" data-color="warm white" title="Warm White"></button>
+                  <button class="swatch sm" style="background:#00F0FF" data-color="cyan" title="Cyan"></button>
+                  <button class="swatch sm" style="background:#A020F0" data-color="purple" title="Purple"></button>
+                  <button class="swatch sm" style="background:#FF1E42" data-color="red" title="Red"></button>
+                  <button class="swatch sm" style="background:#00FF88" data-color="green" title="Green"></button>
+                  <button class="swatch sm" style="background:#FF6E19" data-color="sunset" title="Sunset"></button>
+                  <button class="swatch sm" style="background:#0050FF" data-color="blue" title="Blue"></button>
+                </div>
+              </div>
+
               <div class="quick-chips">
                 <button class="chip-btn" data-key="KEY_VOLDOWN">🔉 Vol −</button>
                 <button class="chip-btn" data-key="KEY_MUTE">🔇 Mute</button>
                 <button class="chip-btn" data-key="KEY_VOLUP">🔊 Vol +</button>
                 <button class="chip-btn" data-key="KEY_PLAY_PAUSE">⏯ Play</button>
+                <button class="chip-btn" data-key="KEY_BACK">◀ Back</button>
+                <button class="chip-btn" data-key="KEY_HOME">🏠 Home</button>
                 <button class="chip-btn" data-cmd="Movie mode lights">🎬 Movie</button>
                 <button class="chip-btn" data-cmd="Turn off all lights">💡 Off</button>
                 <button class="chip-btn" data-cmd="Open Prime Video">▶ Prime</button>
-                <button class="chip-btn" data-cmd="Connect Steam Link">🎮 Steam</button>
+                <button class="chip-btn" data-cmd="Open YouTube">▶ YT</button>
               </div>
               <div class="quick-chips" id="moonshotChipsBar" style="margin-top:4px;display:none"></div>
             </div>
@@ -256,16 +273,22 @@
 
           <div class="lights-bottom">
             <div class="slider-box">
-              <span class="label-sm">BRIGHTNESS <strong id="brightVal">75%</strong></span>
-              <input id="brightSlider" type="range" min="1" max="100" value="75" />
+              <span class="label-sm">DIMMER <strong id="brightVal">75%</strong></span>
+              <input id="brightSlider" type="range" min="0" max="100" value="75" />
             </div>
             <div class="swatches">
-              <button class="swatch" style="background:#00F0FF" data-color="cyan" title="Jarvis Cyan"></button>
               <button class="swatch" style="background:#FFD699" data-color="warm white" title="Warm White"></button>
-              <button class="swatch" style="background:#FF6E19" data-color="amber" title="Amber"></button>
+              <button class="swatch" style="background:#E3F2FD" data-color="daylight" title="Daylight"></button>
+              <button class="swatch" style="background:#00F0FF" data-color="cyan" title="Cyan"></button>
+              <button class="swatch" style="background:#0050FF" data-color="blue" title="Blue"></button>
+              <button class="swatch" style="background:#4B00B4" data-color="indigo" title="Indigo"></button>
+              <button class="swatch" style="background:#A020F0" data-color="purple" title="Purple"></button>
+              <button class="swatch" style="background:#FF50AA" data-color="pink" title="Pink"></button>
               <button class="swatch" style="background:#FF1E42" data-color="red" title="Red"></button>
-              <button class="swatch" style="background:#9C27B0" data-color="purple" title="Purple"></button>
+              <button class="swatch" style="background:#FF6E19" data-color="sunset" title="Sunset"></button>
+              <button class="swatch" style="background:#FFBE19" data-color="gold" title="Gold"></button>
               <button class="swatch" style="background:#00FF88" data-color="green" title="Green"></button>
+              <button class="swatch" style="background:#00B4B4" data-color="teal" title="Teal"></button>
             </div>
           </div>
 

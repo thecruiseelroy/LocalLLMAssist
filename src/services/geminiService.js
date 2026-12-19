@@ -1,6 +1,6 @@
 import { store } from "../store.js";
 import { tvService } from "./tvController.js";
-import { controlLights } from "./lightsService.js";
+import { controlLights, resolveColorOrMode, describeLightsStatus } from "./lightsService.js";
 import { controlThermostat } from "./climateService.js";
 import { connectSteam, submitSteamPin } from "./steamService.js";
 import { lookupFactCache, saveFactCache } from "./factCacheService.js";
@@ -579,21 +579,42 @@ export function parseDeterministicCommand(spoken, opts = {}) {
     };
   }
 
+  // Ask what color / brightness the lights are currently set to
+  if (/\b(what color|which color|status of|are the|are my)\b.*\b(lights?|lamps?|bulbs?)\b/.test(cleaned)) {
+    const target = cleaned.includes("bed") ? "bedroom" : cleaned.includes("living") || cleaned.includes("hall") ? "living room" : "all";
+    return { action: "none", speech: describeLightsStatus(target) };
+  }
+
   // Only trigger device/app controls when not asking a general knowledge / search question
   if (!isQuestion) {
-    if (/\b(?:lights?|lamps?|bulbs?|mood lighting|movie mode|nightlight)\b/.test(cleaned) || /\b(?:dim|brighten)\b.*\b(?:room|living|bed|all)\b/.test(cleaned)) {
+    if (/\b(?:lights?|lamps?|bulbs?|mood lighting|movie mode|nightlight|cyber\s*(?:cyan|blue))\b/.test(cleaned) || /\b(?:dim|brighten)\b.*\b(?:room|living|bed|all)\b/.test(cleaned)) {
       const target = cleaned.includes("bed") ? "bedroom" : cleaned.includes("living") || cleaned.includes("hall") ? "living room" : "all";
-      if (/\boff\b/.test(cleaned)) return { action: "control_lights", target, power: "off", speech: `${target} lights off.` };
-      const pct = cleaned.match(/(\d{1,3})\s*(%|percent)?/);
-      if (pct && (/\b(bright|dim|set)\b/.test(cleaned) || cleaned.includes("%") || cleaned.includes("percent"))) {
-        return { action: "control_lights", target, brightness: Number(pct[1]), speech: `Lights set to ${pct[1]} percent.` };
+      if (/\b(turn\s+off|lights?\s+off|off)\b/.test(cleaned) && !/\b(on|mode|color|set|make|change)\b/.test(cleaned)) {
+        return { action: "control_lights", target, power: "off", speech: `${target} lights off.` };
       }
-      if (/\bdim\b/.test(cleaned)) return { action: "control_lights", target, brightness: 25, speech: "Dimming lights." };
-      if (/\bbright(en)?\b/.test(cleaned)) return { action: "control_lights", target, brightness: 100, speech: "Lights to full brightness." };
-      if (cleaned.includes("movie mode")) return { action: "control_lights", target, mode: "movie_mode", speech: "Movie mode engaged." };
-      if (cleaned.includes("mood lighting")) return { action: "control_lights", target, mode: "mood_lighting", speech: "Mood lighting engaged." };
-      if (cleaned.includes("cyber") || cleaned.includes("cyan")) return { action: "control_lights", target, mode: "cyber_cyan", speech: "Cyber blue lighting engaged." };
-      if (cleaned.includes("nightlight")) return { action: "control_lights", target, mode: "nightlight", speech: "Nightlight engaged." };
+      const pctMatch = cleaned.match(/(\d{1,3})\s*(%|percent)?/);
+      const brightnessVal = pctMatch ? Math.max(1, Math.min(100, Number(pctMatch[1]))) : null;
+
+      // Full 35+ color & mode recognition!
+      const colorSpec = resolveColorOrMode(cleaned);
+      if (colorSpec) {
+        return {
+          action: "control_lights",
+          target,
+          color: colorSpec.label,
+          ...(brightnessVal !== null ? { brightness: brightnessVal } : {}),
+          speech:
+            brightnessVal !== null
+              ? `${target} lights set to ${colorSpec.label} at ${brightnessVal} percent.`
+              : `${target} lights set to ${colorSpec.label}.`,
+        };
+      }
+
+      if (brightnessVal !== null && (/\b(bright|dim|set)\b/.test(cleaned) || cleaned.includes("%") || cleaned.includes("percent"))) {
+        return { action: "control_lights", target, brightness: brightnessVal, speech: `Lights set to ${brightnessVal} percent.` };
+      }
+      if (/\bdim\b/.test(cleaned)) return { action: "control_lights", target, brightness: 25, speech: "Dimming lights to 25 percent." };
+      if (/\bbright(en)?\b/.test(cleaned)) return { action: "control_lights", target, brightness: 100, speech: "Lights to 100 percent brightness." };
       if (/\bon\b/.test(cleaned)) return { action: "control_lights", target, power: "on", speech: `${target} lights on.` };
     }
 
