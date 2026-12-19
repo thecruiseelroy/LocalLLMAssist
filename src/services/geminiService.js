@@ -480,23 +480,23 @@ function hasMultipleDeviceDomains(lowerQ) {
     return false;
   }
 
-  const hasAppTrigger = APP_TRIGGER_RE.test(trimmed);
-  const requiredCount = hasAppTrigger ? 1 : 2;
-  const domainLen = DEVICE_DOMAIN_RES.length;
+  const requiredCount = APP_TRIGGER_RE.test(trimmed) ? 1 : 2;
+  const totalDomains = DEVICE_DOMAIN_RES.length;
   let count = 0;
+  let index = 0;
 
-  for (let i = 0; i < domainLen; i++) {
-    // Early exit if remaining domains cannot meet the required count threshold
-    if (count + (domainLen - i) < requiredCount) {
+  for (const domainRe of DEVICE_DOMAIN_RES) {
+    if (count + (totalDomains - index) < requiredCount) {
       return false;
     }
 
-    if (DEVICE_DOMAIN_RES[i].test(trimmed)) {
+    if (domainRe.test(trimmed)) {
       count++;
       if (count >= requiredCount) {
         return true;
       }
     }
+    index++;
   }
 
   return false;
