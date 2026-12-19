@@ -476,14 +476,16 @@ function hasMultipleDeviceDomains(lowerQ) {
   const trimmed = lowerQ.trim();
   if (trimmed.length < 15) return false;
 
-  if (QUESTION_PREFIX_RE.test(trimmed)) return false;
-  if (!HAS_CONJUNCTION_RE.test(trimmed)) return false;
+  if (QUESTION_PREFIX_RE.test(trimmed) || !HAS_CONJUNCTION_RE.test(trimmed)) {
+    return false;
+  }
 
   const hasAppTrigger = APP_TRIGGER_RE.test(trimmed);
   const domainLen = DEVICE_DOMAIN_RES.length;
   let count = 0;
 
   for (let i = 0; i < domainLen; i++) {
+    // Early exit if it's impossible to reach 2 matched domains without app trigger
     if (!hasAppTrigger && (count + (domainLen - i) < 2)) {
       return false;
     }
