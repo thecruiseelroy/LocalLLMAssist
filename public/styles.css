@@ -1876,4 +1876,96 @@ html, body {
   color: #ffffff;
   opacity: 1;
 }
+
+.tv-switcher {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.tv-switcher button,
+.tv-switcher .tv-btn {
+  height: 36px;
+  min-width: 44px;
+  padding: 0 14px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--text-main);
+  background: rgba(10, 22, 36, 0.7);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  border: 1px solid var(--border-glow);
+  border-radius: 18px;
+  box-sizing: border-box;
+  touch-action: manipulation;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.05s ease;
+  cursor: pointer;
+}
+
+.tv-switcher button:hover,
+.tv-switcher .tv-btn:hover {
+  border-color: var(--cyber-blue);
+  color: #ffffff;
+}
+
+.tv-switcher button:active,
+.tv-switcher .tv-btn:active {
+  transform: translateY(1px);
+}
+
+.tv-switcher button.active,
+.tv-switcher .tv-btn.active {
+  background: var(--cyber-blue);
+  color: var(--bg-dark);
+  border-color: var(--cyber-blue);
+  box-shadow: 0 0 12px var(--cyber-blue-glow);
+  font-weight: 800;
+}
+
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.top-actions .icon-btn {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 22, 36, 0.8);
+  border: 1px solid var(--border-glow);
+  border-radius: 8px;
+  color: var(--cyber-blue);
+  box-sizing: border-box;
+  touch-action: manipulation;
+  transition: background 0.1s ease, border-color 0.1s ease, color 0.1s ease, box-shadow 0.1s ease, transform 0.05s ease;
+  cursor: pointer;
+}
+
+.top-actions .icon-btn svg {
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
+}
+
+.top-actions .icon-btn:hover {
+  border-color: var(--cyber-blue);
+  background: rgba(0, 240, 255, 0.12);
+  color: #ffffff;
+}
+
+.top-actions .icon-btn:active,
+.top-actions .icon-btn.active {
+  background: var(--cyber-blue);
+  color: var(--bg-dark);
+  border-color: var(--cyber-blue);
+  box-shadow: 0 0 14px var(--cyber-blue-glow);
+  transform: translateY(1px);
+}
 /* === UI-STUDIO-AUTO-END === */
