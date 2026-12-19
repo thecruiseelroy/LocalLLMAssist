@@ -470,8 +470,7 @@ const DEVICE_DOMAIN_RES = [
 
 function hasMultipleDeviceDomains(lowerQ) {
   const trimmed = lowerQ.trim();
-  const len = trimmed.length;
-  if (len < 15) return false;
+  if (trimmed.length < 15) return false;
 
   if (QUESTION_PREFIX_RE.test(trimmed)) return false;
 
@@ -482,6 +481,7 @@ function hasMultipleDeviceDomains(lowerQ) {
 
   let count = 0;
   const domainLen = DEVICE_DOMAIN_RES.length;
+
   for (let i = 0; i < domainLen; i++) {
     if (!hasAppTrigger && (count + (domainLen - i)) < 2) {
       return false;
