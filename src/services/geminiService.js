@@ -483,13 +483,14 @@ function hasMultipleDeviceDomains(lowerQ) {
   let count = 0;
   const domainLen = DEVICE_DOMAIN_RES.length;
   for (let i = 0; i < domainLen; i++) {
-    // Early exit if remaining domains + count cannot reach required threshold of 2
     if (!hasAppTrigger && (count + (domainLen - i)) < 2) {
       return false;
     }
 
     const re = DEVICE_DOMAIN_RES[i];
-    re.lastIndex = 0;
+    if (re.global || re.sticky) {
+      re.lastIndex = 0;
+    }
 
     if (re.test(trimmed)) {
       count++;
