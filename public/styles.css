@@ -1968,4 +1968,56 @@ html, body {
   box-shadow: 0 0 14px var(--cyber-blue-glow);
   transform: translateY(1px);
 }
+
+.face-card {
+  position: relative;
+  background: rgba(5, 10, 16, 0.85);
+  border: 1px solid var(--border-glow);
+  border-radius: 12px;
+  box-shadow: inset 0 0 24px rgba(0, 240, 255, 0.08), 0 6px 20px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.face-hud-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  background: linear-gradient(180deg, rgba(10, 22, 36, 0.9) 0%, rgba(10, 22, 36, 0.3) 80%, rgba(10, 22, 36, 0) 100%);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-bottom: 1px solid rgba(0, 240, 255, 0.15);
+  z-index: 5;
+  box-sizing: border-box;
+}
+
+.face-state-pill {
+  min-height: 28px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #ffffff;
+  background: rgba(0, 240, 255, 0.18);
+  border: 1px solid var(--cyber-blue);
+  border-radius: 14px;
+  box-shadow: 0 0 10px var(--cyber-blue-glow);
+  text-shadow: 0 0 4px var(--cyber-blue);
+}
+
+.face-caption {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+}
 /* === UI-STUDIO-AUTO-END === */
