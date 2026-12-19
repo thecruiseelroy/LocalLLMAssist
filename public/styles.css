@@ -1375,3 +1375,145 @@ body.face-fullscreen .face-fs-bar {
 .quick-chips.clean-row {
   grid-template-columns: repeat(4, 1fr);
 }
+
+/* === UI-STUDIO-AUTO-START === */
+:root {
+  --bg-dark: #050a10;
+  --panel-bg: #0a1624;
+  --cyber-blue: #00f0ff;
+  --cyber-blue-dim: rgba(0, 240, 255, 0.15);
+  --cyber-blue-glow: rgba(0, 240, 255, 0.4);
+  --text-main: #e0f7fc;
+  --text-dim: #5a7b8c;
+  --border-glow: rgba(0, 240, 255, 0.25);
+}
+
+html, body {
+  width: 800px;
+  height: 480px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background-color: var(--bg-dark);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.kiosk-shell {
+  width: 800px;
+  height: 480px;
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(circle at 50% 0%, #0d1f33 0%, var(--bg-dark) 70%);
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.top-bar {
+  height: 48px;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  background: var(--panel-bg);
+  border-bottom: 1px solid var(--border-glow);
+}
+
+.keyboard-drawer, 
+.kbd-container,
+.virtual-keyboard {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  box-sizing: border-box;
+  background: rgba(5, 10, 16, 0.95);
+  border-top: 1px solid var(--border-glow);
+}
+
+.kbd-row {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.kbd-key {
+  height: 48px;
+  min-height: 48px;
+  min-width: 44px;
+  flex: 1;
+  max-width: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--panel-bg);
+  color: var(--text-main);
+  font-size: 18px;
+  font-weight: 600;
+  border: 1px solid var(--border-glow);
+  border-radius: 6px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 2px 4px rgba(0, 0, 0, 0.5);
+  box-sizing: border-box;
+  outline: none;
+  touch-action: manipulation;
+  transition: background 0.05s ease, transform 0.05s ease, border-color 0.05s ease, box-shadow 0.05s ease;
+}
+
+.kbd-key.wide {
+  flex: 1.5;
+  max-width: 96px;
+}
+
+.kbd-key.space {
+  flex: 4;
+  max-width: 280px;
+}
+
+.kbd-key:hover {
+  background: var(--cyber-blue-dim);
+  border-color: var(--cyber-blue);
+  color: #ffffff;
+}
+
+.kbd-key:active,
+.kbd-key.active {
+  background: var(--cyber-blue);
+  color: var(--bg-dark);
+  border-color: var(--cyber-blue);
+  transform: translateY(2px);
+  box-shadow: 0 0 12px var(--cyber-blue-glow);
+}
+
+.nav-rail {
+  display: flex;
+  gap: 8px;
+}
+
+.nav-btn, .mic-btn {
+  min-height: 44px;
+  min-width: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--panel-bg);
+  border: 1px solid var(--border-glow);
+  border-radius: 6px;
+  color: var(--cyber-blue);
+}
+
+.nav-btn:active, .mic-btn:active {
+  background: var(--cyber-blue);
+  color: var(--bg-dark);
+}
+
+.dash-light-bar {
+  height: 4px;
+  width: 100%;
+  background: var(--cyber-blue);
+  box-shadow: 0 0 8px var(--cyber-blue);
+}
+/* === UI-STUDIO-AUTO-END === */
