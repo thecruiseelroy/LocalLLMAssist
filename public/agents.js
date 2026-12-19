@@ -448,12 +448,9 @@ function renderMessages() {
 
   if (activeRoomTab === "ui_studio") {
     const u = snapshot.uiStudio || {};
-    const uiBanner = `<div class="msg" style="border-color:#f472b6;background:linear-gradient(135deg, rgba(80,7,36,0.55), rgba(15,23,42,0.92));display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
-      <div>
-        <div style="font-weight:900;font-size:1.05rem;color:#fbcfe8">🎨 Internal 5-Inch Touchscreen UI Studio (Vision + CSS + QA)</div>
-        <div style="font-size:0.86rem;color:#f9a8d4;margin-top:3px"><strong>Pixel</strong> (inspects real 800×480 screenshots) → <strong>Craft</strong> (improves button placement, touch targets &amp; layout) → <strong>TouchQA</strong> (verifies DOM + reloads Pi screen). Upgrades shipped: <strong>${u.shippedCount || 0}</strong></div>
-      </div>
-      <button class="primary" onclick="runUiStudioNow()" style="background:#be185d;border-color:#f472b6">🎨 RUN UI UPGRADE NOW</button>
+    const uiBanner = `<div class="msg" style="border-color:#f472b6;background:linear-gradient(135deg, rgba(80,7,36,0.55), rgba(15,23,42,0.92))">
+      <div style="font-weight:900;font-size:1.05rem;color:#fbcfe8">🎨 Internal 5-Inch Touchscreen UI Studio — Auto-Upgrading Live</div>
+      <div style="font-size:0.86rem;color:#f9a8d4;margin-top:3px"><strong>Pixel</strong> (inspects real 800×480 screenshots) → <strong>Craft</strong> (improves button placement, touch targets &amp; layout) → <strong>TouchQA</strong> (verifies DOM &amp; auto-ships). Auto-Upgrades Shipped: <strong>${u.shippedCount || 0}</strong></div>
     </div>`;
     if (!msgs.length) {
       els.chatScroll.innerHTML = uiBanner;

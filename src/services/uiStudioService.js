@@ -349,9 +349,9 @@ export function startUiStudioLoop() {
     try {
       await runUiStudioCycle("auto");
     } catch {}
-    uiLoopTimer = setTimeout(tick, 10 * 60 * 1000); // Vision-driven UI polish pass every 10 minutes
+    uiLoopTimer = setTimeout(tick, 4 * 60 * 1000); // Autonomous Vision-driven UI upgrade every 4 minutes
     uiLoopTimer.unref?.();
   };
-  uiLoopTimer = setTimeout(tick, 45000);
+  uiLoopTimer = setTimeout(tick, 5000); // Start first auto-upgrade 5s after boot!
   uiLoopTimer.unref?.();
 }
