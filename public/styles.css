@@ -1908,20 +1908,22 @@ html, body {
   gap: 4px;
   align-items: center;
   background: rgba(5, 10, 16, 0.65);
-  padding: 3px;
+  padding: 2px;
   border-radius: 20px;
   border: 1px solid var(--border-glow);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 2px 8px rgba(0, 0, 0, 0.4);
+  height: 36px;
+  box-sizing: border-box;
 }
 
 .tv-switcher button,
 .tv-switcher .tv-btn {
-  height: 38px;
+  height: 30px;
   min-width: 44px;
-  padding: 0 16px;
-  font-size: 11px;
+  padding: 0 14px;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.6px;
   text-transform: uppercase;
@@ -1930,12 +1932,13 @@ html, body {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   border: 1px solid transparent;
-  border-radius: 16px;
+  border-radius: 14px;
   box-sizing: border-box;
   touch-action: manipulation;
   transition: all 0.15s ease;
   cursor: pointer;
-  min-height: 38px;
+  min-height: 30px;
+  line-height: 28px;
 }
 
 .tv-switcher button:hover,
@@ -2136,5 +2139,40 @@ html, body {
   border-color: var(--cyber-blue);
   box-shadow: 0 0 16px var(--cyber-blue-glow);
   transform: translateY(1px);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.brand-title {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: var(--cyber-blue);
+  text-shadow: 0 0 8px var(--cyber-blue-glow);
+}
+
+.badge-model {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  color: var(--text-dim);
+  background: rgba(0, 240, 255, 0.08);
+  border: 1px solid rgba(0, 240, 255, 0.2);
+  padding: 3px 8px;
+  border-radius: 10px;
+  text-transform: uppercase;
+  line-height: 1;
+}
+
+.clock {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  color: var(--cyber-blue);
+  padding-left: 6px;
 }
 /* === UI-STUDIO-AUTO-END === */
