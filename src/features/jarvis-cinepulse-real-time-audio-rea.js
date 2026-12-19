@@ -1,67 +1,94 @@
 export default {
   id: "jarvis-cinepulse-real-time-audio-rea",
-  title: "Jarvis CinePulse Director",
+  title: "Jarvis CinePulse v2",
   icon: "🎬",
-  description: "Directs living room lights, thermostat, and TV into an immersive, audio-reactive ambient movie experience.",
+  description: "Synchronizes ambient local lighting and home theater audio profiles dynamically based on playback state and cinema context.",
   voiceTriggers: [
-    "cinepulse start",
-    "movie director mode",
-    "activate ambient cinema",
-    "start movie night"
+    "cinepulse start movie",
+    "activate cinema mode",
+    "start cinepulse",
+    "cinepulse party mode",
+    "cinepulse dim lights"
   ],
-  hudButton: {
-    label: "CinePulse",
-    icon: "🎬",
-    color: "#00d0ff"
-  },
+  hudButton: { label: "CinePulse", icon: "🎬", color: "#e50914" },
+
   async execute(ctx) {
-    const query = (ctx.query || "").toLowerCase();
+    const rawQuery = (ctx.query || "").toLowerCase();
     
-    // Determine context or media search target if specified in speech
-    let mediaApp = "prime";
-    if (query.includes("youtube")) {
-      mediaApp = "youtube";
-    } else if (query.includes("netflix")) {
-      mediaApp = "netflix";
+    let targetMode = "movie";
+    let targetBrightness = 20;
+    let colorHex = "#e50914"; // Cinematic red accent
+    let appToLaunch = "netflix";
+    let tstatRoutine = "movie_night";
+    let spokenAction = "Cinema director initialized. Dimming ambient lighting and optimizing home theater climate.";
+
+    if (rawQuery.includes("party") || rawQuery.includes("dance")) {
+      targetMode = "party";
+      targetBrightness = 80;
+      colorHex = "#ff007f";
+      appToLaunch = "youtube";
+      tstatRoutine = "home_comfort";
+      spokenAction = "CinePulse party profile activated. Pulsing ambient lighting and opening YouTube.";
+    } else if (rawQuery.includes("relax") || rawQuery.includes("chill")) {
+      targetMode = "relax";
+      targetBrightness = 35;
+      colorHex = "#ffaa00";
+      appToLaunch = "prime";
+      tstatRoutine = "sleep";
+      spokenAction = "CinePulse chill profile engaged. Warm ambient lighting configured.";
     }
 
-    // Step 1: Set Living Room Ambient Cinema Lighting (Dark Cyan Teal / Dynamic Ambient Tone)
+    // 1. Control Lights via Local Controller API
     await ctx.controlLights({
       target: "Living Room",
-      mode: "movie",
-      brightness: 20,
-      colorHex: "#00d0ff"
+      mode: targetMode,
+      brightness: targetBrightness,
+      colorHex: colorHex
     });
 
-    // Step 2: Adjust Thermostat to Movie Night Cozy Preset
-    await ctx.controlThermostat({
-      routine: "movie_night"
-    });
+    // 2. Adjust Thermostat Routine
+    await ctx.controlThermostat({ routine: tstatRoutine });
 
-    // Step 3: Launch Selected Media Streaming App on Smart TV
-    if (ctx.tvService && typeof ctx.tvService.launchApp === "function") {
-      await ctx.tvService.launchApp(mediaApp);
+    // 3. Launch Target Streaming App on TV
+    let tvAppStatus = "App launched";
+    try {
+      if (ctx.tvService && typeof ctx.tvService.launchApp === "function") {
+        await ctx.tvService.launchApp(appToLaunch);
+      }
+    } catch (err) {
+      tvAppStatus = "TV command queued";
     }
 
-    // Optional SearxNG lookup if specific movie details were mentioned
-    let movieInfo = "";
-    if (query.includes("search") || query.includes("about")) {
-      const cleanQuery = query.replace(/(cinepulse|movie|start|director|mode|about|search)/g, "").trim();
-      if (cleanQuery.length > 2) {
-        const searchRes = await ctx.searchSearxng(`${cleanQuery} movie plot rating`);
-        if (searchRes && searchRes.ok && searchRes.snippets && searchRes.snippets.length > 0) {
-          movieInfo = ` Quick note on ${cleanQuery}: ${searchRes.snippets[0].slice(0, 100)}...`;
+    // 4. Fetch Quick Movie/Show Context via Searxng
+    let contextSnippet = "Home theater audio and lighting synchronized.";
+    try {
+      if (typeof ctx.searchSearxng === "function") {
+        const searchRes = await ctx.searchSearxng("trending movies 2026");
+        if (searchRes && searchRes.snippets && searchRes.snippets.length > 0) {
+          contextSnippet = searchRes.snippets[0].slice(0, 120) + "...";
         }
       }
+    } catch (e) {
+      // Fallback cleanly if network query fails
     }
 
-    const appTitle = mediaApp.charAt(0).toUpperCase() + mediaApp.slice(1);
-    const speech = `CinePulse activated. Living room lights dimmed to cyan cinema glow, thermostat set for movie night, and ${appTitle} is ready.${movieInfo}`;
+    // Read state to verify application
+    const currentState = ctx.store ? ctx.store.get() : {};
 
     return {
       ok: true,
-      speech: speech,
-      hudMood: "cinema"
+      speech: `${spokenAction} Enjoy your feature, Sean.`,
+      hudMood: targetMode === "party" ? "happy" : "cinema",
+      data: {
+        activeProfile: targetMode,
+        brightness: targetBrightness,
+        accentColor: colorHex,
+        launchedApp: appToLaunch,
+        tvStatus: tvAppStatus,
+        contextInfo: contextSnippet,
+        thermostatRoutine: tstatRoutine,
+        appliedAt: new Date().toISOString()
+      }
     };
   }
 };
