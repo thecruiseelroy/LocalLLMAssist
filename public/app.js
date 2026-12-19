@@ -76,7 +76,7 @@ function setFaceMood(mood, labelText = "") {
   } else {
     card.dataset.mouth = "idle";
     const prov = state.data?.settings?.aiProvider === "gemini" ? "GEMINI" : "QWEN";
-    const wakeTag = state.alwaysOnMic ? ' • SAY "VEGA"' : "";
+    const wakeTag = state.alwaysOnMic ? ' • SAY "ATLAS"' : "";
     if (pill) pill.textContent = labelText || `${prov}${wakeTag}`;
   }
 }
@@ -220,7 +220,7 @@ function renderTopBar() {
   if (state.faceMood === "idle") {
     const pill = document.getElementById("faceStatePill");
     if (pill) {
-      const wakeTag = state.alwaysOnMic ? ' • SAY "VEGA"' : "";
+      const wakeTag = state.alwaysOnMic ? ' • SAY "ATLAS"' : "";
       pill.textContent = `${prov === "ollama" ? "QWEN" : "GEMINI"}${wakeTag}`;
     }
   }
@@ -953,11 +953,11 @@ document.getElementById("devMicGain").onchange = async (e) => {
   document.getElementById("saveMsg").textContent = `Mic gain ${e.target.value}% ✓`;
 };
 document.getElementById("btnTestPiVoice").onclick = async () => {
-  await api("/api/voice/tts", "POST", { text: "V.E.G.A. audio systems online.", playOnPi: true });
+  await api("/api/voice/tts", "POST", { text: "Atlas audio systems online.", playOnPi: true });
   document.getElementById("saveMsg").textContent = "Played test audio on Pi output ✓";
 };
 document.getElementById("btnTestBrowserVoice").onclick = () => {
-  speakJarvis("V.E.G.A. local intelligence online. Audio check complete.");
+  speakJarvis("Atlas local intelligence online. Audio check complete.");
 };
 document.getElementById("btnBtScan").onclick = async () => {
   document.getElementById("saveMsg").textContent = "Scanning Bluetooth (5s)...";

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>A.T.L.A.S. (V.E.G.A.) // Raspberry Pi 5 Home Hub</title>
+  <title>Atlas // Raspberry Pi 5 Home Hub</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -12,7 +12,7 @@
     <header class="top-bar">
       <div class="brand">
         <span class="pulse-dot" id="apiStatusDot"></span>
-        <span class="brand-title">A.T.L.A.S.</span>
+        <span class="brand-title">Atlas</span>
         <span class="badge-model" id="modelBadge">QWEN LOCAL</span>
       </div>
 
@@ -29,7 +29,7 @@
     <div class="main-body">
       <!-- Left Touch Rail -->
       <nav class="nav-rail" aria-label="Primary sections">
-        <button class="nav-btn active" data-tab="jarvis"><span class="nav-ico">◈</span><span>ATLAS</span></button>
+        <button class="nav-btn active" data-tab="jarvis"><span class="nav-ico">◈</span><span>Atlas</span></button>
         <button class="nav-btn" data-tab="remote"><span class="nav-ico">⊞</span><span>REMOTE</span></button>
         <button class="nav-btn" data-tab="lights"><span class="nav-ico">☼</span><span>LIGHTS</span></button>
         <button class="nav-btn" data-tab="climate"><span class="nav-ico">♨</span><span>CLIMATE</span></button>
@@ -39,7 +39,7 @@
 
       <!-- Content Stage -->
       <main class="stage">
-        <!-- TAB 1: V.E.G.A. OMINOUS CYBER FACE + QUICK REMOTE -->
+        <!-- TAB 1: Atlas OMINOUS CYBER FACE + QUICK REMOTE -->
         <section class="panel active" id="tab-jarvis">
           <div class="jarvis-bmo-layout">
             <!-- Left: Ominous Glowing Blue Cyber Face -->
@@ -60,7 +60,7 @@
               </div>
 
               <div class="face-viewport" id="faceViewport" title="Tap face for fullscreen">
-                <svg class="bmo-face-svg" viewBox="0 0 260 180" aria-label="V.E.G.A. Cybernetic Face">
+                <svg class="bmo-face-svg" viewBox="0 0 260 180" aria-label="Atlas Cybernetic Face">
                   <defs>
                     <filter id="faceGlow" x="-40%" y="-40%" width="180%" height="180%">
                       <feGaussianBlur stdDeviation="4.2" result="blur1" />
@@ -138,7 +138,7 @@
               </div>
 
               <!-- Fullscreen subtitle + floating quick controls -->
-              <div class="face-caption" id="faceCaption">A.T.L.A.S. online. Say "Atlas" anytime.</div>
+              <div class="face-caption" id="faceCaption">Atlas online. Say "Atlas" anytime.</div>
               <div class="face-fs-bar">
                 <button class="touch-btn primary" id="btnFsMic">🎤 SPEAK</button>
                 <button class="touch-btn secondary" id="btnFsType">⌨ TYPE</button>
@@ -397,7 +397,7 @@
                 </label>
                 <label class="field-lbl flex1">Face Style
                   <select id="cfgFaceTheme" class="hud-input">
-                    <option value="vega">V.E.G.A. Ominous Blue</option>
+                    <option value="vega">Atlas Ominous Blue</option>
                     <option value="stark">Stark Cyan HUD</option>
                     <option value="bmo">BMO Mint Glow</option>
                   </select>

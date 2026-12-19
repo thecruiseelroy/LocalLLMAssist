@@ -36,7 +36,7 @@ try {
   const uiRes = await fetch(`${base}/`);
   assert.equal(uiRes.status, 200);
   const html = await uiRes.text();
-  assert.ok(html.includes("V.E.G.A."));
+  assert.ok(html.includes("Atlas"));
   assert.ok(html.includes("bmo-face-svg"));
   assert.ok(html.includes("kbdModal"));
 
@@ -187,7 +187,7 @@ try {
   const plansHtmlRes = await fetch(`${base}/plans`);
   assert.equal(plansHtmlRes.status, 200);
   const plansHtml = await plansHtmlRes.text();
-  assert.ok(plansHtml.includes("V.E.G.A. AUTONOMOUS HANDOFF PLANS"));
+  assert.ok(plansHtml.includes("Atlas AUTONOMOUS HANDOFF PLANS"));
   const plansApiRes = await fetch(`${base}/api/plans`);
   assert.equal(plansApiRes.status, 200);
   const plansJson = await plansApiRes.json();
@@ -205,12 +205,12 @@ try {
   const agentsPage = await fetch(`${base}/agents`);
   assert.equal(agentsPage.status, 200);
   const agentsHtml = await agentsPage.text();
-  assert.ok(agentsHtml.includes("V.E.G.A. LIVE AGENT CHAT ROOM"));
+  assert.ok(agentsHtml.includes("Atlas LIVE AGENT CHAT ROOM"));
 
   const loginPage = await fetch(`${base}/login`);
   assert.equal(loginPage.status, 200);
   const loginHtml = await loginPage.text();
-  assert.ok(loginHtml.includes("V.E.G.A. AGENT PORTAL"));
+  assert.ok(loginHtml.includes("Atlas AGENT PORTAL"));
 
   // Open access by default (even over forwarded proxy headers) so dashboard opens directly
   const extDirectPage = await fetch(`${base}/agents`, {

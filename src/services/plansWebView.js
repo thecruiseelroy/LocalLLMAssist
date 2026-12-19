@@ -4,11 +4,11 @@
  * and archive Google Docs in Sean's Drive without expiring OAuth tokens.
  */
 
-export const APPS_SCRIPT_BRIDGE = `// Google Apps Script Web App Bridge for V.E.G.A. Autonomous Planner
+export const APPS_SCRIPT_BRIDGE = `// Google Apps Script Web App Bridge for Atlas Autonomous Planner
 // 1. Open https://script.google.com -> New Project -> Paste this entire file
 // 2. Deploy -> New deployment -> Type: Web app -> Execute as: Me -> Who has access: Anyone
 // 3. Copy the Web App URL (https://script.google.com/macros/s/.../exec)
-// 4. Paste it into V.E.G.A. -> SYSTEM -> HUB -> Google Drive Apps Script URL (or .env GOOGLE_DOC_WEBHOOK_URL)
+// 4. Paste it into Atlas -> SYSTEM -> HUB -> Google Drive Apps Script URL (or .env GOOGLE_DOC_WEBHOOK_URL)
 
 var DEFAULT_ACTIVE_FOLDER = "1OuGujsU8qLYgtgCxl76L5_oW62fCD272";
 var DEFAULT_ARCHIVE_FOLDER = "1katM7b2SWQBqUoqAo8M2IvQ7f9XWyplc";
@@ -25,7 +25,7 @@ function doPost(e) {
     var archiveId = String(req.archiveFolderId || DEFAULT_ARCHIVE_FOLDER);
 
     if (action === "create") {
-      var doc = DocumentApp.create(String(req.title || "V.E.G.A. Handoff Plan"));
+      var doc = DocumentApp.create(String(req.title || "Atlas Handoff Plan"));
       doc.getBody().setText(String(req.content || ""));
       doc.saveAndClose();
       if (activeId) {
@@ -100,7 +100,7 @@ export function renderPlansDashboardHtml({ mode, state, active, archive, webhook
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <meta http-equiv="refresh" content="30" />
-  <title>V.E.G.A. Autonomous Plans</title>
+  <title>Atlas Autonomous Plans</title>
   <style>
     :root { color-scheme: dark; }
     body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: #070d14; color: #dbe9f4; }
@@ -131,7 +131,7 @@ export function renderPlansDashboardHtml({ mode, state, active, archive, webhook
 <body>
   <header>
     <div>
-      <h1>V.E.G.A. AUTONOMOUS HANDOFF PLANS (PI 5 LIVE)</h1>
+      <h1>Atlas AUTONOMOUS HANDOFF PLANS (PI 5 LIVE)</h1>
       <div class="sub">${esc(statusLine)} • Plans: ${Number(state?.cycleCount || 0)} • Drive Webhook: ${webhookConfigured ? "CONNECTED ✓" : "NOT LINKED YET"}</div>
     </div>
     <div class="actions">

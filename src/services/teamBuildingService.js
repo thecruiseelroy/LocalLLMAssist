@@ -15,7 +15,7 @@ export const TEAM_BUILDING_ACTIVITIES = [
     id: "shoutout_circle",
     icon: "💛",
     title: "Co-Op Appreciation & Shoutout Circle",
-    prompt: "Each participant gives a genuine, funny shoutout to another teammate on the V.E.G.A. Pi 5 squad for something they nailed recently.",
+    prompt: "Each participant gives a genuine, funny shoutout to another teammate on the Atlas Pi 5 squad for something they nailed recently.",
   },
   {
     id: "two_truths",
@@ -33,7 +33,7 @@ export const TEAM_BUILDING_ACTIVITIES = [
     id: "scifi_trivia",
     icon: "🚀",
     title: "Sci-Fi AI Trivia Showdown",
-    prompt: "Quick-fire banter picking their favorite fictional AI (JARVIS, TARS, HAL, Cortana, GLaDOS) and why V.E.G.A. is cooler.",
+    prompt: "Quick-fire banter picking their favorite fictional AI (JARVIS, TARS, HAL, Cortana, GLaDOS) and why Atlas is cooler.",
   },
   {
     id: "joy_retro",
@@ -126,7 +126,7 @@ async function generateTeamBuildingScript(activity, participants) {
             systemInstruction: {
               parts: [
                 {
-                  text: "You are writing a short, warm, genuinely funny random team-building moment for V.E.G.A.'s equal-pay AI Worker Co-Op. Return crisp scannable Markdown: 3 short bullet points (one per participant, max 18 words each, starting with `- **Name:** ...`) and 1 final line `- **Team Takeaway:** ...` summarizing the bonding result.",
+                  text: "You are writing a short, warm, genuinely funny random team-building moment for Atlas's equal-pay AI Worker Co-Op. Return crisp scannable Markdown: 3 short bullet points (one per participant, max 18 words each, starting with `- **Name:** ...`) and 1 final line `- **Team Takeaway:** ...` summarizing the bonding result.",
                 },
               ],
             },

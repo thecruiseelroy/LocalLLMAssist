@@ -49,7 +49,7 @@ export function loadMoonshotState() {
     roundCount: 0,
     activeAgent: null,
     agentWork: {
-      nova: "Dreaming up game-changing V.E.G.A. moonshots",
+      nova: "Dreaming up game-changing Atlas moonshots",
       orion: "Evaluating Raspberry Pi 5 hardware feasibility",
       lyra: "Driving team consensus & UX polish",
     },
@@ -286,7 +286,7 @@ export function renderMoonshotProposalHtml(md) {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>V.E.G.A. Moonshot Proposal</title>
+  <title>Atlas Moonshot Proposal</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,400;0,700;0,900;1,400&display=swap" rel="stylesheet" />
@@ -356,7 +356,7 @@ export function renderMoonshotProposalHtml(md) {
 
 function buildMoonshotDocMarkdown(prop) {
   return [
-    `# 🚀 V.E.G.A. Moonshot Proposal #${prop.number}: ${prop.title}`,
+    `# 🚀 Atlas Moonshot Proposal #${prop.number}: ${prop.title}`,
     ``,
     `> **Proposal ID:** \`${prop.id}\` | **Created:** ${prop.createdAt}`,
     `> **Consensus:** Nova (Visionary) ✓ • Orion (Feasibility) ✓ • Lyra (UX) ✓`,
@@ -447,7 +447,7 @@ export async function runMoonshotCycle(trigger = "auto") {
       const novaRes = await callMoonshotModel({
         maxTokens: 900,
         systemPrompt:
-          "You are Nova, the ambitious Visionary in V.E.G.A.'s private Moonshot Lab. Pitch ONE completely NEW personal AI feature for Sean's Raspberry Pi 5 + 5-inch touchscreen + webcam + voice + Govee lights + TV (NO SEO/work, NEVER repeat past titles). Keep it SUPER scannable like ChatGPT — start with `### **Title Here**`, then 3 crisp 1-sentence bullet points (max 20 words each!): `- **The Idea:** ...`, `- **Why Sean Loves It:** ...`, `- **Ask for @Orion & @Lyra:** ...`.",
+          "You are Nova, the ambitious Visionary in Atlas's private Moonshot Lab. Pitch ONE completely NEW personal AI feature for Sean's Raspberry Pi 5 + 5-inch touchscreen + webcam + voice + Govee lights + TV (NO SEO/work, NEVER repeat past titles). Keep it SUPER scannable like ChatGPT — start with `### **Title Here**`, then 3 crisp 1-sentence bullet points (max 20 words each!): `- **The Idea:** ...`, `- **Why Sean Loves It:** ...`, `- **Ask for @Orion & @Lyra:** ...`.",
         userPrompt: `Inspiration angle: ${seed}\nWeb spark: ${webInspiration || "Tony Stark home AI"}\nCompany bonus insight: ${buildWinningIdeasContext()}\nNEVER repeat these past titles: ${pastTitles.join(", ") || "None yet"}`,
       });
       if (!novaRes.ok) {

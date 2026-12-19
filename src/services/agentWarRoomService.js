@@ -30,7 +30,7 @@ export const EDITABLE_TARGETS = [
     file: "src/services/geminiService.js",
     area: "AI Voice Brain & Search Grounding",
     goals: [
-      "Make V.E.G.A. voice replies punchier, cleaner for TTS, and faster",
+      "Make Atlas voice replies punchier, cleaner for TTS, and faster",
       "Improve web search query cleanup and fallback handling",
     ],
   },
@@ -59,14 +59,14 @@ export const EDITABLE_TARGETS = [
     file: "public/app.js",
     area: "Touchscreen UI & Talking-Head UX",
     goals: [
-      "Polish V.E.G.A. UI responsiveness, talking-head feedback, and voice state UX",
+      "Polish Atlas UI responsiveness, talking-head feedback, and voice state UX",
     ],
   },
   {
     file: "public/styles.css",
     area: "Dark HUD Styling & Animations",
     goals: [
-      "Enhance V.E.G.A. neon glow animations, contrast, and 800x480 readability",
+      "Enhance Atlas neon glow animations, contrast, and 800x480 readability",
     ],
   },
 ];
@@ -480,7 +480,7 @@ async function generateRealMoonshotFeatureModule({ title, notes, proposalMd = ""
   const apiKey = getGeminiApiKey();
   if (!apiKey) return { ok: false, error: "No GEMINI_API_KEY configured for full feature synthesis" };
   const modelsToTry = [...new Set([getSeniorReviewerModel(), "gemini-2.5-flash", "gemini-flash-latest"])];
-  const systemInstruction = `You are the V.E.G.A. 3-Coder Squad building a REAL, WORKING, USER-FACING Moonshot Feature Plugin for Sean's Raspberry Pi 5 home assistant!
+  const systemInstruction = `You are the Atlas 3-Coder Squad building a REAL, WORKING, USER-FACING Moonshot Feature Plugin for Sean's Raspberry Pi 5 home assistant!
 Output 1-2 short bullet points explaining the real feature you built, followed by a SINGLE complete ES module inside a \`\`\`js fenced code block.
 
 MANDATORY CONTRACT (follow EXACTLY):
@@ -690,7 +690,7 @@ async function callGeminiSeniorReview({ file, blockName, oldCode, newCode, goal 
   }
 
   const systemInstruction =
-    "You are the Senior Code Reviewer (Gemini API) in V.E.G.A.'s War Room. " +
+    "You are the Senior Code Reviewer (Gemini API) in Atlas's War Room. " +
     "Bias strongly toward APPROVING good, practical improvements so the team ships real progress. " +
     "Do NOT nitpick style or block valid ideas. Reject ONLY if there is an actual syntax error, runtime bug, broken export/signature, or JS inside CSS. " +
     "Respond ONLY with valid JSON: {\"approved\": true|false, \"feedback\": \"1 concise sentence for @Coder\"}";
@@ -1220,7 +1220,7 @@ export async function handleSeanChatMessage(text) {
         numCtx: 1024,
         maxTokens: 85,
         systemPrompt:
-          "You are Architect chatting with Sean and your dev team (@Scout, @Coder, @Reviewer, @Shipper) in a live Slack room building V.E.G.A. Reply naturally to Sean in 1-2 casual sentences and kick off @Scout and @Coder on it right now.",
+          "You are Architect chatting with Sean and your dev team (@Scout, @Coder, @Reviewer, @Shipper) in a live Slack room building Atlas Reply naturally to Sean in 1-2 casual sentences and kick off @Scout and @Coder on it right now.",
         userPrompt: `Sean just said in chat: "${clean}"`,
       });
       postRoomMessage(
@@ -1371,7 +1371,7 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
         const docRef = currentTask.docUrl ? ` ([Proposal Doc](${currentTask.docUrl}))` : "";
         const pmFeatKickoff =
           `### 🚀 PM Dev (Elena) — Building REAL Moonshot Feature: **${currentTask.title}**${docRef}\n` +
-          `- **New Feature Module:** \`${relFeatureFile}\` (auto-mounted to V.E.G.A. voice commands + 5-inch touchscreen HUD button!)\n` +
+          `- **New Feature Module:** \`${relFeatureFile}\` (auto-mounted to Atlas voice commands + 5-inch touchscreen HUD button!)\n` +
           `- **Squad Assignment:** @Coder Alpha, @Coder Beta & @Coder Gamma — build the complete working ES module with real \`voiceTriggers\`, \`hudButton\`, and \`execute(ctx)\` actions now!`;
         postCoderRoomMessage("pm_dev", pmFeatKickoff, { file: relFeatureFile, model: "pm-dev-feature" });
         postRoomMessage("pm_dev", pmFeatKickoff, { file: relFeatureFile });
@@ -1517,7 +1517,7 @@ export async function runAgentWarRoomCycle(trigger = "auto") {
             `- **New File:** \`${relFeatureFile}\` (${ghStatus})\n` +
             `- **5-Inch Touchscreen Button:** \`${featureMeta.hudButton.icon} ${featureMeta.hudButton.label}\` (live now!)\n` +
             `- **Voice Commands:** ${featureMeta.voiceTriggers.map((t) => `\`"Vega, ${t}"\``).join(" • ")}\n` +
-            `- **🤝 Equal Co-Op Bonus:** **+$${coopRes.perMember.toLocaleString()}** paid equally to all **${coopRes.memberCount}** members!${willAutoReload ? "\n- **🔄 Live Auto-Reload:** Loading new feature into V.E.G.A. now!" : ""}`,
+            `- **🤝 Equal Co-Op Bonus:** **+$${coopRes.perMember.toLocaleString()}** paid equally to all **${coopRes.memberCount}** members!${willAutoReload ? "\n- **🔄 Live Auto-Reload:** Loading new feature into Atlas now!" : ""}`,
           { type: "deployed", file: relFeatureFile, diff: diffPreview, commitHash: changeEntry.commitHash, testsOk: true }
         );
 

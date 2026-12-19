@@ -564,7 +564,7 @@ export function parseDeterministicCommand(spoken, opts = {}) {
     return { action: "none", speech: "Anytime." };
   }
   if (/\b(who are you|what is your name|what's your name)\b/.test(cleaned)) {
-    return { action: "none", speech: "I am V.E.G.A., your local smart home intelligence." };
+    return { action: "none", speech: "I am Atlas, your local smart home intelligence." };
   }
   if (!opts.allowMulti && hasMultipleDeviceDomains(cleaned)) return null;
 
@@ -996,8 +996,8 @@ async function runJarvisCommandInner(query, opts = {}) {
   if (aiRes.ok) {
     if (!mightBeDeviceControl) {
       const plain = sanitizeSpeech(aiRes.text, "Ready.");
-      store.appendJarvisLog("jarvis", plain, images ? "V.E.G.A. Vision" : "V.E.G.A. Reply");
-      return { success: true, action: "none", summary: images ? "V.E.G.A. Vision" : "V.E.G.A. Reply", speech: plain, model: aiRes.model };
+      store.appendJarvisLog("jarvis", plain, images ? "Atlas Vision" : "Atlas Reply");
+      return { success: true, action: "none", summary: images ? "Atlas Vision" : "Atlas Reply", speech: plain, model: aiRes.model };
     }
     try {
       const parsed = JSON.parse(cleanJsonText(aiRes.text));
@@ -1006,8 +1006,8 @@ async function runJarvisCommandInner(query, opts = {}) {
       return { ...result, model: aiRes.model };
     } catch {
       const plain = sanitizeSpeech(aiRes.text, "Ready.");
-      store.appendJarvisLog("jarvis", plain, "V.E.G.A. Reply");
-      return { success: true, action: "none", summary: "V.E.G.A. Reply", speech: plain, model: aiRes.model };
+      store.appendJarvisLog("jarvis", plain, "Atlas Reply");
+      return { success: true, action: "none", summary: "Atlas Reply", speech: plain, model: aiRes.model };
     }
   }
 

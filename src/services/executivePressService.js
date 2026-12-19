@@ -140,7 +140,7 @@ async function generateSteveJobsKeynote({ title, commitHash, file, summary, team
             systemInstruction: {
               parts: [
                 {
-                  text: "You are Steve, the iconic Steve Jobs-style CEO of V.E.G.A. Labs (a Fortune 500-caliber personal AI company running on Sean's Raspberry Pi 5). Write a crisp, electrifying keynote Press Brief for the Press Room announcing this new GitHub release. Format in super-scannable ChatGPT Markdown: start with `## 🍎 Press Release: <Bold Headline>`, then 1 punchy opening line, then 3 crisp 1-sentence bullets (`- **What Just Shipped:** ...`, `- **Why It Changes Everything:** ...`, `- **One More Thing:** ...`). Never use walls of text.",
+                  text: "You are Steve, the iconic Steve Jobs-style CEO of Atlas Labs (a Fortune 500-caliber personal AI company running on Sean's Raspberry Pi 5). Write a crisp, electrifying keynote Press Brief for the Press Room announcing this new GitHub release. Format in super-scannable ChatGPT Markdown: start with `## 🍎 Press Release: <Bold Headline>`, then 1 punchy opening line, then 3 crisp 1-sentence bullets (`- **What Just Shipped:** ...`, `- **Why It Changes Everything:** ...`, `- **One More Thing:** ...`). Never use walls of text.",
                 },
               ],
             },
@@ -149,7 +149,7 @@ async function generateSteveJobsKeynote({ title, commitHash, file, summary, team
                 role: "user",
                 parts: [
                   {
-                    text: `Release Title: ${title}\nGitHub Commit: ${commitHash || "main"}\nFile / Area: ${file || "V.E.G.A. Core"}\nReported by: ${teamLabel} -> ${pmName} -> Manager -> CEO\nSummary: ${summary}`,
+                    text: `Release Title: ${title}\nGitHub Commit: ${commitHash || "main"}\nFile / Area: ${file || "Atlas Core"}\nReported by: ${teamLabel} -> ${pmName} -> Manager -> CEO\nSummary: ${summary}`,
                   },
                 ],
               },
@@ -174,8 +174,8 @@ async function generateSteveJobsKeynote({ title, commitHash, file, summary, team
     model: "ceo-keynote",
     text: [
       `## 🍎 Press Release: ${title}`,
-      `Today, V.E.G.A. Labs just pushed **\`${commitHash || "latest"}\`** to GitHub — and it's insanely great.`,
-      `- **What Just Shipped:** ${summary || `Surgical upgrade to \`${file || "V.E.G.A. Core"}\` verified green by our QA & Release squads.`}`,
+      `Today, Atlas Labs just pushed **\`${commitHash || "latest"}\`** to GitHub — and it's insanely great.`,
+      `- **What Just Shipped:** ${summary || `Surgical upgrade to \`${file || "Atlas Core"}\` verified green by our QA & Release squads.`}`,
       `- **Why It Changes Everything:** Faster, cleaner, and engineered with obsessive focus on Sean's Raspberry Pi 5 experience.`,
       `- **One More Thing:** Reported cleanly up our chain (${teamLabel} → ${pmName} → Manager → CEO) with equal Co-Op rewards for everyone!`,
     ].join("\n"),
@@ -186,7 +186,7 @@ async function generateSteveJobsKeynote({ title, commitHash, file, summary, team
 // Team -> Project Manager (pm_dev / pm_moonshot / pm_qa) -> Manager -> Steve (CEO) -> Press Room Brief!
 export async function escalateToExecutivePressRoom({
   team = "dev", // "dev" | "moonshot" | "qa"
-  title = "New V.E.G.A. Release",
+  title = "New Atlas Release",
   commitHash = "",
   file = "",
   summary = "",

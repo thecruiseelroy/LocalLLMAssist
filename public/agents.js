@@ -325,7 +325,7 @@ function renderAgents() {
 
   const renderCard = (a) => {
     const isAct = activeId === a.id || moonActive === a.id;
-    const doing = workMap[a.id] || moonWork[a.id] || "Listening in #vega-dev-chat";
+    const doing = workMap[a.id] || moonWork[a.id] || "Listening in #ATLAS-DEV-CHAT";
     const pay = payMap[a.id];
     const compHtml = pay
       ? `<div class="agent-comp">
@@ -367,7 +367,7 @@ function renderAgents() {
     els.typingBar.textContent = `💬 ${activeProfile.name} is ${activity}`;
     els.phaseSubtitle.textContent = `${activeProfile.name}: ${activity}`;
   } else {
-    els.typingBar.textContent = "💬 Agents active in #vega-dev-chat — type below anytime";
+    els.typingBar.textContent = "💬 Agents active in #ATLAS-DEV-CHAT — type below anytime";
     els.phaseSubtitle.textContent = `Live on Raspberry Pi 5 • ${snapshot.totalApplied || 0} upgrades • ${formatMoney(snapshot.rewards?.totalBonusesPaid || 0)} bonuses paid`;
   }
 }
@@ -408,7 +408,7 @@ function renderMessages() {
   if (activeRoomTab === "press") {
     const pressBanner = `<div class="msg" style="border-color:#94a3b8;background:linear-gradient(135deg, rgba(30,41,59,0.9), rgba(15,23,42,0.95));display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
       <div>
-        <div style="font-weight:900;font-size:1.05rem;color:#ffffff">🍎 V.E.G.A. Labs Press Room — Steve (CEO) Keynotes</div>
+        <div style="font-weight:900;font-size:1.05rem;color:#ffffff">🍎 Atlas Labs Press Room — Steve (CEO) Keynotes</div>
         <div style="font-size:0.86rem;color:#cbd5e1;margin-top:3px">Fortune 500 Chain: <strong>Teams → PMs (Dev / Moonshot / QA) → Manager (VP) → Steve (CEO)</strong>. Publishes a Keynote News Brief on every GitHub push.</div>
       </div>
       <button class="primary" onclick="runCeoBriefNow()" style="background:#f8fafc;color:#0f172a;border-color:#ffffff">🍎 PUBLISH CEO BRIEF NOW</button>
@@ -475,7 +475,7 @@ function renderMessages() {
   }
   if (!msgs.length && activeRoomTab === "moonshot") {
     els.chatScroll.innerHTML = `<div class="msg">
-      <div class="msg-body"><p>Nova (Visionary), Orion (Devil's Advocate), and Lyra (UX Minimalist) are debating game-changing V.E.G.A. moonshots in parallel! Hard-won consensus earns company bonuses and a Dance Party!</p></div>
+      <div class="msg-body"><p>Nova (Visionary), Orion (Devil's Advocate), and Lyra (UX Minimalist) are debating game-changing Atlas moonshots in parallel! Hard-won consensus earns company bonuses and a Dance Party!</p></div>
     </div>`;
     return;
   }
