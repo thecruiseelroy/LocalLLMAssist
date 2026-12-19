@@ -22,22 +22,27 @@ let activeRoomTab =
       ? "moonshot"
       : urlRoomParam === "qa" || location.pathname === "/qa"
         ? "qa"
-        : urlRoomParam === "press" || location.pathname === "/press"
-          ? "press"
-          : "main";
+        : urlRoomParam === "debug" || location.pathname === "/debug"
+          ? "debug"
+          : urlRoomParam === "press" || location.pathname === "/press"
+            ? "press"
+            : "main";
 
 const tabMainBtn = document.getElementById("tabMainRoom");
 const tabCodersBtn = document.getElementById("tabCodersRoom");
 const tabMoonshotBtn = document.getElementById("tabMoonshotRoom");
 const tabQaBtn = document.getElementById("tabQaRoom");
+const tabDebugBtn = document.getElementById("tabDebugRoom");
 const tabPressBtn = document.getElementById("tabPressRoom");
 const coderMsgBadge = document.getElementById("coderMsgBadge");
 const moonshotMsgBadge = document.getElementById("moonshotMsgBadge");
 const qaMsgBadge = document.getElementById("qaMsgBadge");
+const debugMsgBadge = document.getElementById("debugMsgBadge");
 const pressMsgBadge = document.getElementById("pressMsgBadge");
 const btnHeaderCoders = document.getElementById("btnHeaderCoders");
 const btnHeaderMoonshot = document.getElementById("btnHeaderMoonshot");
 const btnHeaderQa = document.getElementById("btnHeaderQa");
+const btnHeaderDebug = document.getElementById("btnHeaderDebug");
 const btnHeaderPress = document.getElementById("btnHeaderPress");
 const btnHeaderTasks = document.getElementById("btnHeaderTasks");
 const btnHeaderPayroll = document.getElementById("btnHeaderPayroll");
@@ -89,11 +94,12 @@ function launchDanceParty(payload) {
 }
 
 function setRoomTab(tab) {
-  activeRoomTab = ["main", "coders", "moonshot", "qa", "press"].includes(tab) ? tab : "main";
+  activeRoomTab = ["main", "coders", "moonshot", "qa", "debug", "press"].includes(tab) ? tab : "main";
   tabMainBtn?.classList.toggle("primary", activeRoomTab === "main");
   tabCodersBtn?.classList.toggle("primary", activeRoomTab === "coders");
   tabMoonshotBtn?.classList.toggle("primary", activeRoomTab === "moonshot");
   tabQaBtn?.classList.toggle("primary", activeRoomTab === "qa");
+  tabDebugBtn?.classList.toggle("primary", activeRoomTab === "debug");
   tabPressBtn?.classList.toggle("primary", activeRoomTab === "press");
   if (btnHeaderCoders) {
     btnHeaderCoders.innerHTML =
@@ -114,6 +120,13 @@ function setRoomTab(tab) {
         ? `💬 BACK TO MAIN ROOM`
         : `🛡️ QA REVIEW ROOM <span id="hdrQaBadge">(${qaSt})</span>`;
   }
+  if (btnHeaderDebug) {
+    const dbgSt = snapshot?.debug?.bugsFixed ? `${snapshot.debug.bugsFixed} FIXED` : "CLEAN";
+    btnHeaderDebug.innerHTML =
+      activeRoomTab === "debug"
+        ? `💬 BACK TO MAIN ROOM`
+        : `🐞 DEBUG ROOM <span id="hdrDebugBadge">(${dbgSt})</span>`;
+  }
   if (btnHeaderPress) {
     btnHeaderPress.innerHTML =
       activeRoomTab === "press"
@@ -126,10 +139,12 @@ tabMainBtn?.addEventListener("click", () => setRoomTab("main"));
 tabCodersBtn?.addEventListener("click", () => setRoomTab("coders"));
 tabMoonshotBtn?.addEventListener("click", () => setRoomTab("moonshot"));
 tabQaBtn?.addEventListener("click", () => setRoomTab("qa"));
+tabDebugBtn?.addEventListener("click", () => setRoomTab("debug"));
 tabPressBtn?.addEventListener("click", () => setRoomTab("press"));
 btnHeaderCoders?.addEventListener("click", () => setRoomTab(activeRoomTab === "coders" ? "main" : "coders"));
 btnHeaderMoonshot?.addEventListener("click", () => setRoomTab(activeRoomTab === "moonshot" ? "main" : "moonshot"));
 btnHeaderQa?.addEventListener("click", () => setRoomTab(activeRoomTab === "qa" ? "main" : "qa"));
+btnHeaderDebug?.addEventListener("click", () => setRoomTab(activeRoomTab === "debug" ? "main" : "debug"));
 btnHeaderPress?.addEventListener("click", () => setRoomTab(activeRoomTab === "press" ? "main" : "press"));
 
 function esc(str) {
@@ -378,10 +393,12 @@ function renderMessages() {
   const coderMsgs = snapshot.coderMessages || [];
   const moonMsgs = snapshot.moonshot?.messages || [];
   const qaMsgs = snapshot.qa?.messages || [];
+  const debugMsgs = snapshot.debug?.messages || [];
   const pressMsgs = snapshot.press?.messages || [];
   if (coderMsgBadge) coderMsgBadge.textContent = `(${coderMsgs.length})`;
   if (moonshotMsgBadge) moonshotMsgBadge.textContent = `(${moonMsgs.length})`;
   if (qaMsgBadge) qaMsgBadge.textContent = `(${qaMsgs.length})`;
+  if (debugMsgBadge) debugMsgBadge.textContent = `(${debugMsgs.length})`;
   if (pressMsgBadge) pressMsgBadge.textContent = `(${pressMsgs.length})`;
   const hdrCountEl = document.getElementById("hdrCoderCount");
   if (hdrCountEl) hdrCountEl.textContent = `(${coderMsgs.length})`;
@@ -389,6 +406,8 @@ function renderMessages() {
   if (hdrMoonEl) hdrMoonEl.textContent = `(${moonMsgs.length})`;
   const hdrQaEl = document.getElementById("hdrQaBadge");
   if (hdrQaEl) hdrQaEl.textContent = snapshot.qa?.lastStatus === "green" ? "(✅ GREEN)" : `(${qaMsgs.length})`;
+  const hdrDebugEl = document.getElementById("hdrDebugBadge");
+  if (hdrDebugEl) hdrDebugEl.textContent = snapshot.debug?.bugsFixed ? `(${snapshot.debug.bugsFixed} FIXED)` : "(CLEAN)";
   const hdrPressEl = document.getElementById("hdrPressCount");
   if (hdrPressEl) hdrPressEl.textContent = `(${snapshot.press?.briefCount || pressMsgs.length})`;
 
@@ -399,11 +418,45 @@ function renderMessages() {
         ? moonMsgs
         : activeRoomTab === "qa"
           ? qaMsgs
-          : activeRoomTab === "press"
-            ? pressMsgs
-            : mainMsgs;
+          : activeRoomTab === "debug"
+            ? debugMsgs
+            : activeRoomTab === "press"
+              ? pressMsgs
+              : mainMsgs;
   els.msgCount.textContent = `${msgs.length} msgs`;
   const wasAtBottom = els.chatScroll.scrollHeight - els.chatScroll.scrollTop - els.chatScroll.clientHeight < 90;
+
+  if (activeRoomTab === "debug") {
+    const dbg = snapshot.debug || {};
+    const debugBanner = `<div class="msg" style="border-color:#f87171;background:linear-gradient(135deg, rgba(69,10,10,0.55), rgba(15,23,42,0.92));display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <div>
+        <div style="font-weight:900;font-size:1.05rem;color:#fecaca">🐞 Autonomous Self-Healing Debug Room (3 Agents)</div>
+        <div style="font-size:0.86rem;color:#fca5a5;margin-top:3px"><strong>Scanner</strong> (scans every 2m) → <strong>Fixer</strong> (auto-patches bugs) → <strong>Auto-Shipper</strong> (verifies, auto-approves &amp; pushes to GitHub). Scans: <strong>${dbg.scanCount || 0}</strong> • Auto-Fixed: <strong>${dbg.bugsFixed || 0}</strong></div>
+      </div>
+      <button class="danger" onclick="runDebugScanNow()">▶ SCAN &amp; AUTO-FIX NOW</button>
+    </div>`;
+    if (!msgs.length) {
+      els.chatScroll.innerHTML = debugBanner;
+      return;
+    }
+    els.chatScroll.innerHTML =
+      debugBanner +
+      msgs
+        .map((m) => {
+          const timeStr = m.ts ? new Date(m.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
+          const fileTag = m.file ? `${m.file} • ` : "";
+          return `<div class="msg ${esc(m.type)}">
+            <div class="msg-head">
+              <span class="badge" style="color:${esc(m.color)}">${esc(m.agentName)}</span>
+              <span class="msg-ts">${esc(fileTag)}${esc(timeStr)}</span>
+            </div>
+            <div class="msg-body">${renderMarkdownLite(m.text)}</div>
+          </div>`;
+        })
+        .join("");
+    if (wasAtBottom || msgs.length <= 10) els.chatScroll.scrollTop = els.chatScroll.scrollHeight;
+    return;
+  }
 
   if (activeRoomTab === "press") {
     const pressBanner = `<div class="msg" style="border-color:#94a3b8;background:linear-gradient(135deg, rgba(30,41,59,0.9), rgba(15,23,42,0.95));display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
@@ -728,6 +781,15 @@ function renderChanges() {
     .join("");
 }
 
+window.runDebugScanNow = async () => {
+  try {
+    await api("/api/debug/scan", "POST", {});
+    await loadState();
+  } catch (err) {
+    alert(err.message);
+  }
+};
+
 window.runCeoBriefNow = async () => {
   try {
     await api("/api/press/brief", "POST", {});
@@ -850,6 +912,16 @@ function connectWs() {
       } else if (msg.event === "qa_status" && snapshot) {
         snapshot.qa = msg.payload;
         renderMessages();
+      } else if (msg.event === "debug_message" && snapshot) {
+        if (!snapshot.debug) snapshot.debug = { messages: [] };
+        const list = snapshot.debug.messages || [];
+        if (!list.some((x) => x.id === msg.payload.id)) {
+          snapshot.debug.messages = [...list, msg.payload].slice(-120);
+          renderMessages();
+        }
+      } else if (msg.event === "debug_status" && snapshot) {
+        snapshot.debug = msg.payload;
+        renderMessages();
       } else if (msg.event === "press_message" && snapshot) {
         if (!snapshot.press) snapshot.press = { messages: [] };
         const list = snapshot.press.messages || [];
@@ -914,9 +986,11 @@ els.chatForm.onsubmit = async (e) => {
         ? "/api/moonshot/chat"
         : activeRoomTab === "qa"
           ? "/api/qa/chat"
-          : activeRoomTab === "press"
-            ? "/api/press/chat"
-            : "/api/agents/chat";
+          : activeRoomTab === "debug"
+            ? "/api/debug/chat"
+            : activeRoomTab === "press"
+              ? "/api/press/chat"
+              : "/api/agents/chat";
     const res = await api(endpoint, "POST", { text: txt, triggerCycle: true });
     if (snapshot && res?.message) {
       if (activeRoomTab === "moonshot") {
@@ -928,6 +1002,11 @@ els.chatForm.onsubmit = async (e) => {
         if (!snapshot.qa) snapshot.qa = { messages: [] };
         if (!snapshot.qa.messages.some((m) => m.id === res.message.id)) {
           snapshot.qa.messages.push(res.message);
+        }
+      } else if (activeRoomTab === "debug") {
+        if (!snapshot.debug) snapshot.debug = { messages: [] };
+        if (!snapshot.debug.messages.some((m) => m.id === res.message.id)) {
+          snapshot.debug.messages.push(res.message);
         }
       } else if (activeRoomTab === "press") {
         if (!snapshot.press) snapshot.press = { messages: [] };

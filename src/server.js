@@ -60,6 +60,7 @@ import { getTeamBuildingSnapshot, runTeamBuildingEvent } from "./services/teamBu
 import { getQaRoomSnapshot, postQaRoomMessage, runQaReviewAudit } from "./services/qaReviewService.js";
 import { getPressRoomSnapshot, postPressRoomMessage, escalateToExecutivePressRoom } from "./services/executivePressService.js";
 import { listFeaturesMetadata, runFeatureById } from "./services/featureRegistryService.js";
+import { getDebugRoomSnapshot, postDebugRoomMessage, runDebugRoomCycle } from "./services/debugRoomService.js";
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -231,8 +232,8 @@ export function createServer() {
         }
       }
 
-      // Multi-Agent War Room, Coder Squad, Moonshot Lab, QA Review Room & CEO Press Room Routes
-      if (req.method === "GET" && (pathname === "/agents" || pathname === "/coders" || pathname === "/moonshot" || pathname === "/qa" || pathname === "/press")) {
+      // Multi-Agent War Room, Coder Squad, Moonshot Lab, QA Review Room, Debug Room & CEO Press Room Routes
+      if (req.method === "GET" && (pathname === "/agents" || pathname === "/coders" || pathname === "/moonshot" || pathname === "/qa" || pathname === "/debug" || pathname === "/press")) {
         res.setHeader("Cache-Control", "no-store");
         serveStatic("/agents.html", res);
         return;
@@ -254,6 +255,7 @@ export function createServer() {
           rewards: getRewardsSnapshot(),
           teamBuilding: getTeamBuildingSnapshot(),
           qa: getQaRoomSnapshot(),
+          debug: getDebugRoomSnapshot(),
           press: getPressRoomSnapshot(),
           scheduleMode: getScheduleMode(),
           tunnelUrl: getPublicTunnelUrl(),
@@ -326,6 +328,16 @@ export function createServer() {
         const body = await readJsonBody(req);
         const msg = postQaRoomMessage("sean", body.text, { agentName: "Sean", role: "Owner", color: "#f472b6", badge: "OWNER", type: "user" });
         runQaReviewAudit("sean-request").catch(() => {});
+        return sendJson(res, 200, { ok: true, message: msg });
+      }
+      if (req.method === "POST" && pathname === "/api/debug/scan") {
+        const result = await runDebugRoomCycle("manual-ui");
+        return sendJson(res, 200, result);
+      }
+      if (req.method === "POST" && pathname === "/api/debug/chat") {
+        const body = await readJsonBody(req);
+        const msg = postDebugRoomMessage("sean", body.text, { agentName: "Sean", role: "Owner", color: "#f472b6", badge: "OWNER", type: "user" });
+        runDebugRoomCycle("sean-request").catch(() => {});
         return sendJson(res, 200, { ok: true, message: msg });
       }
       if (req.method === "POST" && pathname === "/api/press/brief") {

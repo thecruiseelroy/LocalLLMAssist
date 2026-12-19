@@ -345,6 +345,16 @@ try {
   assert.equal(featsBody.ok, true);
   assert.ok(Array.isArray(featsBody.features));
 
+  // 19. Autonomous 3-Agent Debug Room scan endpoint
+  const dbgRes = await fetch(`${base}/api/debug/scan`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({}),
+  });
+  assert.equal(dbgRes.status, 200);
+  const dbgBody = await dbgRes.json();
+  assert.equal(dbgBody.ok, true);
+
   console.log("ALL_SMOKE_TESTS_PASSED");
 } finally {
   server.close();
