@@ -384,19 +384,14 @@ def persistent_mic_loop():
                     wake_started = False
                     vstate.wake_state = "transcribing"
                     text = transcribe_samples(samples)
-                    if awaiting_followup:
-                        awaiting_followup = False
-                        if text:
-                            vstate.pending_commands.put(text)
-                    elif text and WAKE_PATTERN.search(text):
+                    # NO STRICT WAKE-WORD GATE! Send any real spoken sentence straight to V.E.G.A.
+                    low = re.sub(r"[^a-z0-9\s]", "", text.lower()).strip()
+                    ignore_noise = {"", "a", "uh", "um", "oh", "ah", "hm", "hmm", "mhm", "eh"}
+                    if low and low not in ignore_noise:
                         cleaned = WAKE_PATTERN.sub("", text).strip(" ,.!?")
-                        if cleaned:
-                            vstate.pending_commands.put(cleaned)
-                        else:
-                            # Respond immediately when Sean says "Vega" by itself instead of staying silent!
-                            vstate.pending_commands.put("hey vega")
-                            awaiting_followup = True
-                            followup_deadline = time.time() + 4.5
+                        final_cmd = cleaned if cleaned else "hey vega"
+                        print(f"[voice-dispatch] -> {final_cmd!r}", flush=True)
+                        vstate.pending_commands.put(final_cmd)
                     vstate.wake_state = "listening" if vstate.wake_enabled else "idle"
 
                 if awaiting_followup and time.time() > followup_deadline:
