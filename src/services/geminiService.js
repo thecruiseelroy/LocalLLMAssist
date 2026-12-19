@@ -476,11 +476,22 @@ function hasMultipleDeviceDomains(lowerQ) {
   const trimmed = lowerQ.trim();
   if (trimmed.length < 15) return false;
 
-  if (QUESTION_PREFIX_RE.test(trimmed)) return false;
-  if (!HAS_CONJUNCTION_RE.test(trimmed)) return false;
+  if (typeof QUESTION_PREFIX_RE !== 'undefined' && QUESTION_PREFIX_RE.test(trimmed)) return false;
 
-  const totalDomains = DEVICE_DOMAIN_RES.length;
-  const requiredCount = APP_TRIGGER_RE.test(trimmed) ? 1 : 2;
+  // Support CinePulse biometric movie autopilot orchestrations (e.g., lighting + playback + biometric cues)
+  const isCinePulseTrigger = typeof CINEPULSE_AUTOPILOT_RE !== 'undefined'
+    ? CINEPULSE_AUTOPILOT_RE.test(trimmed)
+    : /\b(cinepulse|movie\s+night|autopilot|biometric|posture|heart\s*rate)\b/i.test(trimmed);
+
+  const hasConjunction = typeof HAS_CONJUNCTION_RE !== 'undefined'
+    ? HAS_CONJUNCTION_RE.test(trimmed)
+    : /\b(and|then|also|while|plus|with)\b/i.test(trimmed);
+
+  if (!isCinePulseTrigger && !hasConjunction) return false;
+
+  const totalDomains = Array.isArray(DEVICE_DOMAIN_RES) ? DEVICE_DOMAIN_RES.length : 0;
+  const isAppTrigger = typeof APP_TRIGGER_RE !== 'undefined' && APP_TRIGGER_RE.test(trimmed);
+  const requiredCount = (isAppTrigger || isCinePulseTrigger) ? 1 : 2;
 
   if (totalDomains < requiredCount) return false;
 
@@ -492,11 +503,11 @@ function hasMultipleDeviceDomains(lowerQ) {
     }
 
     const domainRe = DEVICE_DOMAIN_RES[i];
-    if (domainRe.global || domainRe.sticky) {
+    if (domainRe && (domainRe.global || domainRe.sticky)) {
       domainRe.lastIndex = 0;
     }
 
-    if (domainRe.test(trimmed)) {
+    if (domainRe && domainRe.test(trimmed)) {
       count++;
       if (count >= requiredCount) {
         return true;
