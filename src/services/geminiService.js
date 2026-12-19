@@ -470,6 +470,7 @@ const DEVICE_DOMAIN_RES = [
 ];
 
 function hasMultipleDeviceDomains(lowerQ) {
+  if (typeof lowerQ !== 'string') return false;
   const trimmed = lowerQ.trim();
   if (trimmed.length < 15) return false;
 
