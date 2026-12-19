@@ -355,6 +355,16 @@ try {
   const dbgBody = await dbgRes.json();
   assert.equal(dbgBody.ok, true);
 
+  // 20. Internal 5-Inch Touchscreen UI Studio Room endpoint
+  const uiStudioRes = await fetch(`${base}/api/ui-studio/run`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({}),
+  });
+  assert.equal(uiStudioRes.status, 200);
+  const uiStudioBody = await uiStudioRes.json();
+  assert.equal(uiStudioBody.ok, true);
+
   console.log("ALL_SMOKE_TESTS_PASSED");
 } catch (err) {
   console.error(err);

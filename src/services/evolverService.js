@@ -26,6 +26,7 @@ import { startMoonshotLabLoop } from "./moonshotService.js";
 import { startTeamBuildingRandomLoop } from "./teamBuildingService.js";
 import { startQaReviewLoop } from "./qaReviewService.js";
 import { startDebugRoomLoop } from "./debugRoomService.js";
+import { startUiStudioLoop } from "./uiStudioService.js";
 import { getPublicTunnelUrl } from "./authService.js";
 
 const execFileAsync = promisify(execFile);
@@ -1200,6 +1201,7 @@ export function startEvolverLoops() {
   startTeamBuildingRandomLoop();
   startQaReviewLoop();
   startDebugRoomLoop();
+  startUiStudioLoop();
   const cycleMs = Number(process.env.EVOLVER_INTERVAL_MS) || LOOP_POLL_MS;
   const pollMs = Number(process.env.MAIL_POLL_INTERVAL_MS) || DEFAULT_MAIL_POLL_MS;
   if (!cycleTimer) {

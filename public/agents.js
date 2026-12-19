@@ -24,25 +24,30 @@ let activeRoomTab =
         ? "qa"
         : urlRoomParam === "debug" || location.pathname === "/debug"
           ? "debug"
-          : urlRoomParam === "press" || location.pathname === "/press"
-            ? "press"
-            : "main";
+          : urlRoomParam === "ui-studio" || location.pathname === "/ui-studio"
+            ? "ui_studio"
+            : urlRoomParam === "press" || location.pathname === "/press"
+              ? "press"
+              : "main";
 
 const tabMainBtn = document.getElementById("tabMainRoom");
 const tabCodersBtn = document.getElementById("tabCodersRoom");
 const tabMoonshotBtn = document.getElementById("tabMoonshotRoom");
 const tabQaBtn = document.getElementById("tabQaRoom");
 const tabDebugBtn = document.getElementById("tabDebugRoom");
+const tabUiStudioBtn = document.getElementById("tabUiStudioRoom");
 const tabPressBtn = document.getElementById("tabPressRoom");
 const coderMsgBadge = document.getElementById("coderMsgBadge");
 const moonshotMsgBadge = document.getElementById("moonshotMsgBadge");
 const qaMsgBadge = document.getElementById("qaMsgBadge");
 const debugMsgBadge = document.getElementById("debugMsgBadge");
+const uiMsgBadge = document.getElementById("uiMsgBadge");
 const pressMsgBadge = document.getElementById("pressMsgBadge");
 const btnHeaderCoders = document.getElementById("btnHeaderCoders");
 const btnHeaderMoonshot = document.getElementById("btnHeaderMoonshot");
 const btnHeaderQa = document.getElementById("btnHeaderQa");
 const btnHeaderDebug = document.getElementById("btnHeaderDebug");
+const btnHeaderUiStudio = document.getElementById("btnHeaderUiStudio");
 const btnHeaderPress = document.getElementById("btnHeaderPress");
 const btnHeaderTasks = document.getElementById("btnHeaderTasks");
 const btnHeaderPayroll = document.getElementById("btnHeaderPayroll");
@@ -94,12 +99,13 @@ function launchDanceParty(payload) {
 }
 
 function setRoomTab(tab) {
-  activeRoomTab = ["main", "coders", "moonshot", "qa", "debug", "press"].includes(tab) ? tab : "main";
+  activeRoomTab = ["main", "coders", "moonshot", "qa", "debug", "ui_studio", "press"].includes(tab) ? tab : "main";
   tabMainBtn?.classList.toggle("primary", activeRoomTab === "main");
   tabCodersBtn?.classList.toggle("primary", activeRoomTab === "coders");
   tabMoonshotBtn?.classList.toggle("primary", activeRoomTab === "moonshot");
   tabQaBtn?.classList.toggle("primary", activeRoomTab === "qa");
   tabDebugBtn?.classList.toggle("primary", activeRoomTab === "debug");
+  tabUiStudioBtn?.classList.toggle("primary", activeRoomTab === "ui_studio");
   tabPressBtn?.classList.toggle("primary", activeRoomTab === "press");
   if (btnHeaderCoders) {
     btnHeaderCoders.innerHTML =
@@ -127,6 +133,12 @@ function setRoomTab(tab) {
         ? `💬 BACK TO MAIN ROOM`
         : `🐞 DEBUG ROOM <span id="hdrDebugBadge">(${dbgSt})</span>`;
   }
+  if (btnHeaderUiStudio) {
+    btnHeaderUiStudio.innerHTML =
+      activeRoomTab === "ui_studio"
+        ? `💬 BACK TO MAIN ROOM`
+        : `🎨 UI STUDIO <span id="hdrUiBadge">(${snapshot?.uiStudio?.shippedCount || 0})</span>`;
+  }
   if (btnHeaderPress) {
     btnHeaderPress.innerHTML =
       activeRoomTab === "press"
@@ -140,11 +152,13 @@ tabCodersBtn?.addEventListener("click", () => setRoomTab("coders"));
 tabMoonshotBtn?.addEventListener("click", () => setRoomTab("moonshot"));
 tabQaBtn?.addEventListener("click", () => setRoomTab("qa"));
 tabDebugBtn?.addEventListener("click", () => setRoomTab("debug"));
+tabUiStudioBtn?.addEventListener("click", () => setRoomTab("ui_studio"));
 tabPressBtn?.addEventListener("click", () => setRoomTab("press"));
 btnHeaderCoders?.addEventListener("click", () => setRoomTab(activeRoomTab === "coders" ? "main" : "coders"));
 btnHeaderMoonshot?.addEventListener("click", () => setRoomTab(activeRoomTab === "moonshot" ? "main" : "moonshot"));
 btnHeaderQa?.addEventListener("click", () => setRoomTab(activeRoomTab === "qa" ? "main" : "qa"));
 btnHeaderDebug?.addEventListener("click", () => setRoomTab(activeRoomTab === "debug" ? "main" : "debug"));
+btnHeaderUiStudio?.addEventListener("click", () => setRoomTab(activeRoomTab === "ui_studio" ? "main" : "ui_studio"));
 btnHeaderPress?.addEventListener("click", () => setRoomTab(activeRoomTab === "press" ? "main" : "press"));
 
 function esc(str) {
@@ -394,11 +408,13 @@ function renderMessages() {
   const moonMsgs = snapshot.moonshot?.messages || [];
   const qaMsgs = snapshot.qa?.messages || [];
   const debugMsgs = snapshot.debug?.messages || [];
+  const uiMsgs = snapshot.uiStudio?.messages || [];
   const pressMsgs = snapshot.press?.messages || [];
   if (coderMsgBadge) coderMsgBadge.textContent = `(${coderMsgs.length})`;
   if (moonshotMsgBadge) moonshotMsgBadge.textContent = `(${moonMsgs.length})`;
   if (qaMsgBadge) qaMsgBadge.textContent = `(${qaMsgs.length})`;
   if (debugMsgBadge) debugMsgBadge.textContent = `(${debugMsgs.length})`;
+  if (uiMsgBadge) uiMsgBadge.textContent = `(${uiMsgs.length})`;
   if (pressMsgBadge) pressMsgBadge.textContent = `(${pressMsgs.length})`;
   const hdrCountEl = document.getElementById("hdrCoderCount");
   if (hdrCountEl) hdrCountEl.textContent = `(${coderMsgs.length})`;
@@ -408,6 +424,8 @@ function renderMessages() {
   if (hdrQaEl) hdrQaEl.textContent = snapshot.qa?.lastStatus === "green" ? "(✅ GREEN)" : `(${qaMsgs.length})`;
   const hdrDebugEl = document.getElementById("hdrDebugBadge");
   if (hdrDebugEl) hdrDebugEl.textContent = snapshot.debug?.bugsFixed ? `(${snapshot.debug.bugsFixed} FIXED)` : "(CLEAN)";
+  const hdrUiEl = document.getElementById("hdrUiBadge");
+  if (hdrUiEl) hdrUiEl.textContent = `(${snapshot.uiStudio?.shippedCount || 0})`;
   const hdrPressEl = document.getElementById("hdrPressCount");
   if (hdrPressEl) hdrPressEl.textContent = `(${snapshot.press?.briefCount || pressMsgs.length})`;
 
@@ -420,11 +438,45 @@ function renderMessages() {
           ? qaMsgs
           : activeRoomTab === "debug"
             ? debugMsgs
-            : activeRoomTab === "press"
-              ? pressMsgs
-              : mainMsgs;
+            : activeRoomTab === "ui_studio"
+              ? uiMsgs
+              : activeRoomTab === "press"
+                ? pressMsgs
+                : mainMsgs;
   els.msgCount.textContent = `${msgs.length} msgs`;
   const wasAtBottom = els.chatScroll.scrollHeight - els.chatScroll.scrollTop - els.chatScroll.clientHeight < 90;
+
+  if (activeRoomTab === "ui_studio") {
+    const u = snapshot.uiStudio || {};
+    const uiBanner = `<div class="msg" style="border-color:#f472b6;background:linear-gradient(135deg, rgba(80,7,36,0.55), rgba(15,23,42,0.92));display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <div>
+        <div style="font-weight:900;font-size:1.05rem;color:#fbcfe8">🎨 Internal 5-Inch Touchscreen UI Studio (Vision + CSS + QA)</div>
+        <div style="font-size:0.86rem;color:#f9a8d4;margin-top:3px"><strong>Pixel</strong> (inspects real 800×480 screenshots) → <strong>Craft</strong> (improves button placement, touch targets &amp; layout) → <strong>TouchQA</strong> (verifies DOM + reloads Pi screen). Upgrades shipped: <strong>${u.shippedCount || 0}</strong></div>
+      </div>
+      <button class="primary" onclick="runUiStudioNow()" style="background:#be185d;border-color:#f472b6">🎨 RUN UI UPGRADE NOW</button>
+    </div>`;
+    if (!msgs.length) {
+      els.chatScroll.innerHTML = uiBanner;
+      return;
+    }
+    els.chatScroll.innerHTML =
+      uiBanner +
+      msgs
+        .map((m) => {
+          const timeStr = m.ts ? new Date(m.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
+          const tag = m.model ? ` • ${m.model}` : "";
+          return `<div class="msg ${esc(m.type)}">
+            <div class="msg-head">
+              <span class="badge" style="color:${esc(m.color)}">${esc(m.agentName)}${esc(tag)}</span>
+              <span class="msg-ts">${esc(timeStr)}</span>
+            </div>
+            <div class="msg-body">${renderMarkdownLite(m.text)}</div>
+          </div>`;
+        })
+        .join("");
+    if (wasAtBottom || msgs.length <= 10) els.chatScroll.scrollTop = els.chatScroll.scrollHeight;
+    return;
+  }
 
   if (activeRoomTab === "debug") {
     const dbg = snapshot.debug || {};
@@ -781,6 +833,15 @@ function renderChanges() {
     .join("");
 }
 
+window.runUiStudioNow = async () => {
+  try {
+    await api("/api/ui-studio/run", "POST", {});
+    await loadState();
+  } catch (err) {
+    alert(err.message);
+  }
+};
+
 window.runDebugScanNow = async () => {
   try {
     await api("/api/debug/scan", "POST", {});
@@ -922,6 +983,16 @@ function connectWs() {
       } else if (msg.event === "debug_status" && snapshot) {
         snapshot.debug = msg.payload;
         renderMessages();
+      } else if (msg.event === "ui_studio_message" && snapshot) {
+        if (!snapshot.uiStudio) snapshot.uiStudio = { messages: [] };
+        const list = snapshot.uiStudio.messages || [];
+        if (!list.some((x) => x.id === msg.payload.id)) {
+          snapshot.uiStudio.messages = [...list, msg.payload].slice(-120);
+          renderMessages();
+        }
+      } else if (msg.event === "ui_studio_status" && snapshot) {
+        snapshot.uiStudio = msg.payload;
+        renderMessages();
       } else if (msg.event === "press_message" && snapshot) {
         if (!snapshot.press) snapshot.press = { messages: [] };
         const list = snapshot.press.messages || [];
@@ -988,9 +1059,11 @@ els.chatForm.onsubmit = async (e) => {
           ? "/api/qa/chat"
           : activeRoomTab === "debug"
             ? "/api/debug/chat"
-            : activeRoomTab === "press"
-              ? "/api/press/chat"
-              : "/api/agents/chat";
+            : activeRoomTab === "ui_studio"
+              ? "/api/ui-studio/chat"
+              : activeRoomTab === "press"
+                ? "/api/press/chat"
+                : "/api/agents/chat";
     const res = await api(endpoint, "POST", { text: txt, triggerCycle: true });
     if (snapshot && res?.message) {
       if (activeRoomTab === "moonshot") {
@@ -1007,6 +1080,11 @@ els.chatForm.onsubmit = async (e) => {
         if (!snapshot.debug) snapshot.debug = { messages: [] };
         if (!snapshot.debug.messages.some((m) => m.id === res.message.id)) {
           snapshot.debug.messages.push(res.message);
+        }
+      } else if (activeRoomTab === "ui_studio") {
+        if (!snapshot.uiStudio) snapshot.uiStudio = { messages: [] };
+        if (!snapshot.uiStudio.messages.some((m) => m.id === res.message.id)) {
+          snapshot.uiStudio.messages.push(res.message);
         }
       } else if (activeRoomTab === "press") {
         if (!snapshot.press) snapshot.press = { messages: [] };

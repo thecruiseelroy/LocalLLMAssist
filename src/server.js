@@ -61,6 +61,7 @@ import { getQaRoomSnapshot, postQaRoomMessage, runQaReviewAudit } from "./servic
 import { getPressRoomSnapshot, postPressRoomMessage, escalateToExecutivePressRoom } from "./services/executivePressService.js";
 import { listFeaturesMetadata, runFeatureById } from "./services/featureRegistryService.js";
 import { getDebugRoomSnapshot, postDebugRoomMessage, runDebugRoomCycle } from "./services/debugRoomService.js";
+import { getUiStudioSnapshot, enqueueUiDirective, runUiStudioCycle } from "./services/uiStudioService.js";
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -232,8 +233,8 @@ export function createServer() {
         }
       }
 
-      // Multi-Agent War Room, Coder Squad, Moonshot Lab, QA Review Room, Debug Room & CEO Press Room Routes
-      if (req.method === "GET" && (pathname === "/agents" || pathname === "/coders" || pathname === "/moonshot" || pathname === "/qa" || pathname === "/debug" || pathname === "/press")) {
+      // Multi-Agent War Room, Coder Squad, Moonshot Lab, QA Review Room, Debug Room, UI Studio & CEO Press Room Routes
+      if (req.method === "GET" && (pathname === "/agents" || pathname === "/coders" || pathname === "/moonshot" || pathname === "/qa" || pathname === "/debug" || pathname === "/ui-studio" || pathname === "/press")) {
         res.setHeader("Cache-Control", "no-store");
         serveStatic("/agents.html", res);
         return;
@@ -256,6 +257,7 @@ export function createServer() {
           teamBuilding: getTeamBuildingSnapshot(),
           qa: getQaRoomSnapshot(),
           debug: getDebugRoomSnapshot(),
+          uiStudio: getUiStudioSnapshot(),
           press: getPressRoomSnapshot(),
           scheduleMode: getScheduleMode(),
           tunnelUrl: getPublicTunnelUrl(),
@@ -338,6 +340,16 @@ export function createServer() {
         const body = await readJsonBody(req);
         const msg = postDebugRoomMessage("sean", body.text, { agentName: "Sean", role: "Owner", color: "#f472b6", badge: "OWNER", type: "user" });
         runDebugRoomCycle("sean-request").catch(() => {});
+        return sendJson(res, 200, { ok: true, message: msg });
+      }
+      if (req.method === "POST" && pathname === "/api/ui-studio/run") {
+        const result = await runUiStudioCycle("manual-ui");
+        return sendJson(res, 200, result);
+      }
+      if (req.method === "POST" && pathname === "/api/ui-studio/chat") {
+        const body = await readJsonBody(req);
+        const msg = enqueueUiDirective(body.text);
+        runUiStudioCycle("sean-feedback").catch(() => {});
         return sendJson(res, 200, { ok: true, message: msg });
       }
       if (req.method === "POST" && pathname === "/api/press/brief") {
