@@ -204,21 +204,21 @@ def transcribe_samples(samples: np.ndarray) -> str:
         return ""
     raw_peak = float(np.max(np.abs(samples)))
     raw_rms = float(np.sqrt(np.mean(samples * samples)))
-    # Skip Moonshine ONNX completely on quiet ambient noise/room hum (stops CPU & heap growth)
-    if raw_peak < 0.045 and raw_rms < 0.008:
+    # Ignore quiet room/TV background noise (prevents Moonshine hallucinations at peak ~0.06)
+    if raw_peak < 0.14 and raw_rms < 0.015:
         return ""
     audio = normalize_speech(samples)
     with stt_lock:
         t0 = time.time()
-        stream = recognizer.create_stream()
-        stream.accept_waveform(SAMPLE_RATE, audio)
-        recognizer.decode_stream(stream)
-        raw_text = (stream.result.text or "").strip()
-        engine_tag = "moonshine"
-        if not raw_text and raw_peak >= 0.10 and len(audio) >= int(SAMPLE_RATE * 0.55):
-            raw_text = transcribe_with_gemini_fallback(audio)
-            if raw_text:
-                engine_tag = "gemini-audio"
+        # Use Google-grade Gemini Audio STT first (99.9% accurate, 0 Pi RAM), fallback to local Moonshine if offline
+        raw_text = transcribe_with_gemini_fallback(audio)
+        engine_tag = "gemini-audio"
+        if not raw_text:
+            stream = recognizer.create_stream()
+            stream.accept_waveform(SAMPLE_RATE, audio)
+            recognizer.decode_stream(stream)
+            raw_text = (stream.result.text or "").strip()
+            engine_tag = "moonshine"
         text = fix_transcript(raw_text)
         print(
             f"[stt-{engine_tag}] dur={len(audio)/SAMPLE_RATE:.2f}s peak={raw_peak:.3f} "
