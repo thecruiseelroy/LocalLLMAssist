@@ -1323,14 +1323,14 @@ body.face-fullscreen .face-fs-bar {
   flex: 2.2;
 }
 
-/* Main Dashboard Full-Range Light Dimmer & Color Swatch Bar */
+/* Main Dashboard Clean Full-Range Light Dimmer Bar */
 .dash-light-bar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
+  gap: 10px;
+  padding: 8px 12px;
   margin-bottom: 6px;
-  background: rgba(9, 20, 34, 0.9);
+  background: rgba(9, 20, 34, 0.92);
   border: 1px solid #1a3b58;
   border-radius: 10px;
 }
@@ -1343,27 +1343,35 @@ body.face-fullscreen .face-fs-bar {
 }
 .dash-light-bar input[type="range"] {
   flex: 1;
-  min-width: 80px;
+  min-width: 90px;
+  height: 6px;
   accent-color: #00d0ff;
   cursor: pointer;
 }
 .dash-dim-val {
-  font-size: 0.78rem;
+  font-size: 0.82rem;
   color: #7dd3fc;
-  min-width: 34px;
+  min-width: 36px;
   text-align: right;
 }
-.dash-swatches {
+.dash-presets {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
 }
-.swatch.sm {
-  width: 20px;
-  height: 20px;
-  min-width: 20px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.35);
+.dim-pill {
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid #224d73;
+  background: #0d2236;
+  color: #e2f3ff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
   cursor: pointer;
-  padding: 0;
+}
+.dim-pill:active, .dim-pill:hover { border-color: #00d0ff; background: #123452; }
+.dim-pill.off { border-color: #5b2634; background: #291119; color: #fecaca; }
+.quick-chips.clean-row {
+  grid-template-columns: repeat(4, 1fr);
 }

@@ -168,32 +168,21 @@
 
               <div class="dash-light-bar" id="dashLightBar">
                 <span class="dash-light-dot" id="dashLightColorDot" style="background:#FFD699" title="Current Light Color"></span>
-                <input id="dashDimmer" type="range" min="0" max="100" value="65" title="Full-Range Light Dimmer (0-100%)" />
+                <input id="dashDimmer" type="range" min="0" max="100" value="65" title="Light Dimmer (0-100%)" />
                 <strong id="dashDimVal" class="dash-dim-val">65%</strong>
-                <div class="dash-swatches">
-                  <button class="swatch sm" style="background:#FFD699" data-color="warm white" title="Warm White"></button>
-                  <button class="swatch sm" style="background:#00F0FF" data-color="cyan" title="Cyan"></button>
-                  <button class="swatch sm" style="background:#A020F0" data-color="purple" title="Purple"></button>
-                  <button class="swatch sm" style="background:#FF1E42" data-color="red" title="Red"></button>
-                  <button class="swatch sm" style="background:#00FF88" data-color="green" title="Green"></button>
-                  <button class="swatch sm" style="background:#FF6E19" data-color="sunset" title="Sunset"></button>
-                  <button class="swatch sm" style="background:#0050FF" data-color="blue" title="Blue"></button>
+                <div class="dash-presets">
+                  <button type="button" class="dim-pill" data-dim="100">FULL</button>
+                  <button type="button" class="dim-pill" data-dim="50">HALF</button>
+                  <button type="button" class="dim-pill off" data-dim="0">OFF</button>
                 </div>
               </div>
 
-              <div class="quick-chips">
+              <div class="quick-chips clean-row">
                 <button class="chip-btn" data-key="KEY_VOLDOWN">🔉 Vol −</button>
                 <button class="chip-btn" data-key="KEY_MUTE">🔇 Mute</button>
                 <button class="chip-btn" data-key="KEY_VOLUP">🔊 Vol +</button>
                 <button class="chip-btn" data-key="KEY_PLAY_PAUSE">⏯ Play</button>
-                <button class="chip-btn" data-key="KEY_BACK">◀ Back</button>
-                <button class="chip-btn" data-key="KEY_HOME">🏠 Home</button>
-                <button class="chip-btn" data-cmd="Movie mode lights">🎬 Movie</button>
-                <button class="chip-btn" data-cmd="Turn off all lights">💡 Off</button>
-                <button class="chip-btn" data-cmd="Open Prime Video">▶ Prime</button>
-                <button class="chip-btn" data-cmd="Open YouTube">▶ YT</button>
               </div>
-              <div class="quick-chips" id="moonshotChipsBar" style="margin-top:4px;display:none"></div>
             </div>
           </div>
         </section>
