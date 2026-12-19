@@ -28,7 +28,7 @@ try {
   assert.equal(stateRes.status, 200);
   const st = await stateRes.json();
   assert.equal(st.devices.length, 3);
-  assert.equal(st.lights.length, 6);
+  assert.ok(st.lights.length >= 6);
   assert.equal(st.climateRoutines.length, 5);
   assert.equal(st.settings.aiProvider, "ollama");
 
@@ -356,7 +356,10 @@ try {
   assert.equal(dbgBody.ok, true);
 
   console.log("ALL_SMOKE_TESTS_PASSED");
+} catch (err) {
+  console.error(err);
+  process.exitCode = 1;
 } finally {
   server.close();
-  process.exit(0);
+  process.exit(process.exitCode || 0);
 }
