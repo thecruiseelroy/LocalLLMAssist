@@ -173,15 +173,154 @@ async function callGeminiUi({ systemPrompt, userPrompt, imageBase64 = null, maxT
   return { ok: false, error: "Gemini UI call failed" };
 }
 
+const REAL_HUD_SELECTORS = [
+  "Layout & Top Bar: .kiosk-shell, .top-bar, .brand, .brand-title, .badge-model, .tv-switcher, .top-actions, .icon-btn, .clock, .main-body, .stage",
+  "Left Nav Rail (NOTE: class is .nav-rail, NEVER .left-nav): .nav-rail, .nav-btn, .nav-btn.active, .nav-ico",
+  "Atlas Face Panel: .jarvis-bmo-layout, .face-card, .face-hud-top, .face-state-pill, .face-mini-btns, .face-mini-btn, .face-viewport, .face-caption",
+  "Right Controls & Quick Bar: .jarvis-right, .jarvis-top, .mic-btn, .jarvis-input-wrap, .jarvis-feed, .msg, .dash-light-bar, .dim-pill, .quick-chips.clean-row, .chip-btn",
+  "Other Panels: .modes-grid, .mode-tile, .bulbs-strip, .bulb-chip, .touch-btn",
+].join("\n");
+
 function checkCssValid(css) {
-  if (!css || css.length < 300) return { ok: false, error: "CSS unexpectedly short" };
-  if (/\b(function|const|let|var)\s+[a-zA-Z_$]|document\.|=>|^\s*\/\//m.test(css)) {
+  if (!css || css.length < 20) return { ok: false, error: "CSS unexpectedly short" };
+  if (/\b(function|const|let|var)\s+[a-zA-Z_$]|document\.|=>/m.test(css)) {
     return { ok: false, error: "JavaScript detected inside CSS" };
   }
   const opens = (css.match(/\{/g) || []).length;
   const closes = (css.match(/\}/g) || []).length;
-  if (opens !== closes || opens < 5) return { ok: false, error: `Unbalanced CSS braces ({=${opens}, }=${closes})` };
+  if (opens !== closes || opens < 1) return { ok: false, error: `Unbalanced CSS braces ({=${opens}, }=${closes})` };
   return { ok: true };
+}
+
+function sanitizeCssSnippet(raw) {
+  if (!raw) return "";
+  return String(raw)
+    .replace(/^\s*\/\/.*$/gm, "")
+    .replace(/\.left-nav\b/g, ".nav-rail")
+    .trim();
+}
+
+function extractCssBlock(text) {
+  const src = String(text || "");
+  // Match ```css ... ``` OR plain ``` ... ```
+  const fenced = src.match(/```(?:css)?[^\r\n]*\r?\n([\s\S]*?)```/i);
+  if (fenced && fenced[1] && fenced[1].includes("{") && fenced[1].includes("}")) {
+    return {
+      css: sanitizeCssSnippet(fenced[1]),
+      summary: src.slice(0, fenced.index).trim(),
+    };
+  }
+  // Fallback: unclosed ```css fence (truncated output) or raw CSS with selectors
+  const unclosed = src.match(/```(?:css)?[^\r\n]*\r?\n([\s\S]+)$/i);
+  if (unclosed && unclosed[1] && unclosed[1].includes("{")) {
+    let body = sanitizeCssSnippet(unclosed[1].replace(/```/g, ""));
+    const opens = (body.match(/\{/g) || []).length;
+    const closes = (body.match(/\}/g) || []).length;
+    if (opens > closes) body += "\n" + "}".repeat(opens - closes);
+    return { css: body.trim(), summary: src.slice(0, unclosed.index).trim() };
+  }
+  const rawMatch = src.match(/([.#@a-zA-Z][^{};\n]*\{[\s\S]*\})/);
+  if (rawMatch && rawMatch[1]) {
+    return {
+      css: sanitizeCssSnippet(rawMatch[1]),
+      summary: src.slice(0, rawMatch.index).trim(),
+    };
+  }
+  return { css: "", summary: "" };
+}
+
+function parseTopLevelCssRules(css) {
+  const clean = sanitizeCssSnippet(css).replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules = [];
+  let i = 0;
+  const len = clean.length;
+  while (i < len) {
+    while (i < len && /\s/.test(clean[i])) i++;
+    if (i >= len) break;
+    const start = i;
+    while (i < len && clean[i] !== "{") i++;
+    if (i >= len) break;
+    const selector = clean.slice(start, i).trim();
+    let depth = 0;
+    const bodyStart = i + 1;
+    while (i < len) {
+      if (clean[i] === "{") depth++;
+      else if (clean[i] === "}") {
+        depth--;
+        if (depth === 0) {
+          const body = clean.slice(bodyStart, i).trim();
+          if (selector && body) rules.push({ selector, body });
+          i++;
+          break;
+        }
+      }
+      i++;
+    }
+  }
+  return rules;
+}
+
+function parseDeclarations(body) {
+  const decls = new Map();
+  for (const part of String(body || "").split(";")) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const colon = trimmed.indexOf(":");
+    if (colon <= 0) continue;
+    const prop = trimmed.slice(0, colon).trim().toLowerCase();
+    const val = trimmed.slice(colon + 1).trim();
+    if (prop && val) decls.set(prop, val);
+  }
+  return decls;
+}
+
+function mergeCssIncremental(existingInnerCss, patchCss) {
+  const baseRules = parseTopLevelCssRules(existingInnerCss);
+  const patchRules = parseTopLevelCssRules(patchCss);
+  if (!patchRules.length) return existingInnerCss;
+
+  const bySelector = new Map();
+  const order = [];
+  for (const r of baseRules) {
+    const key = r.selector.replace(/\s+/g, " ");
+    if (!bySelector.has(key)) {
+      bySelector.set(key, { selector: r.selector, body: r.body });
+      order.push(key);
+    } else {
+      bySelector.get(key).body = r.body;
+    }
+  }
+
+  for (const pr of patchRules) {
+    const key = pr.selector.replace(/\s+/g, " ");
+    const isAtRule = pr.selector.startsWith("@");
+    if (!bySelector.has(key)) {
+      bySelector.set(key, { selector: pr.selector, body: pr.body });
+      order.push(key);
+    } else if (isAtRule) {
+      // Replace @media / @keyframes rule cleanly
+      bySelector.get(key).body = pr.body;
+    } else {
+      // Merge declarations incrementally — keep existing properties and update/add patched ones!
+      const merged = parseDeclarations(bySelector.get(key).body);
+      for (const [prop, val] of parseDeclarations(pr.body)) {
+        merged.set(prop, val);
+      }
+      const formattedBody = [...merged.entries()].map(([p, v]) => `  ${p}: ${v};`).join("\n");
+      bySelector.get(key).body = formattedBody;
+    }
+  }
+
+  return order
+    .map((k) => {
+      const r = bySelector.get(k);
+      const isAtRule = r.selector.startsWith("@");
+      if (isAtRule) return `${r.selector} {\n${r.body}\n}`;
+      const decls = parseDeclarations(r.body);
+      if (!decls.size) return `${r.selector} {\n  ${r.body}\n}`;
+      return `${r.selector} {\n${[...decls.entries()].map(([p, v]) => `  ${p}: ${v};`).join("\n")}\n}`;
+    })
+    .join("\n\n");
 }
 
 export async function runUiStudioCycle(trigger = "auto") {
@@ -203,64 +342,100 @@ export async function runUiStudioCycle(trigger = "auto") {
       }
 
       const cssPath = path.join(ROOT_DIR, "public", "styles.css");
-      const htmlPath = path.join(ROOT_DIR, "public", "index.html");
       const origCss = fs.readFileSync(cssPath, "utf8");
-      const htmlContent = fs.readFileSync(htmlPath, "utf8");
+
+      const markerStart = "/* === UI-STUDIO-AUTO-START === */";
+      const markerEnd = "/* === UI-STUDIO-AUTO-END === */";
+      const hasMarkers = origCss.includes(markerStart) && origCss.includes(markerEnd);
+      const existingInnerCss = hasMarkers
+        ? origCss
+            .slice(origCss.indexOf(markerStart) + markerStart.length, origCss.indexOf(markerEnd))
+            .trim()
+        : "";
 
       // AGENT 1: PIXEL (Vision Critic) — snaps a REAL screenshot of the 800x480 Pi screen & critiques button placement/accessibility!
       const screenB64 = await capturePiScreenBase64("/tmp/ui_studio_before.png");
       const pixelRes = await callGeminiUi({
-        maxTokens: 500,
+        maxTokens: 600,
         imageBase64: screenB64,
         systemPrompt:
-          "You are Pixel, a blunt 5-inch touchscreen (800x480) UX & Accessibility Critic inside Atlas's private #UI-STUDIO-ROOM. Look closely at the live screenshot (or HTML/CSS) and identify ONE high-impact layout, button-placement, touch-target (>=44px), spacing, or contrast improvement that makes Atlas feel like a sleek Tesla / Apple Home desk hub. Format in crisp ChatGPT Markdown: `### 🎨 UX Critique #N` + 3 short 1-sentence bullets (`- **Problem Seen:** ...`, `- **Thumb-Zone Fix:** ...`, `- **CSS Target for @Craft:** ...`).",
+          "You are Pixel, a blunt 5-inch touchscreen (800x480) UX & Accessibility Critic inside Atlas's private #UI-STUDIO-ROOM. Look closely at the live screenshot (and existing CSS) and identify ONE high-impact layout, button-placement, touch-target (>=44px), spacing, or contrast improvement that makes Atlas feel like a sleek Tesla / Apple Home desk hub. ALWAYS use ONLY the real HTML classes provided (e.g. .nav-rail, NEVER invent .left-nav). Build on top of existing UI Studio improvements instead of repeating them. Format in crisp ChatGPT Markdown: `### 🎨 UX Critique #N` + 3 short 1-sentence bullets (`- **Problem Seen:** ...`, `- **Thumb-Zone Fix:** ...`, `- **CSS Target for @Craft:** ...`).",
         userPrompt:
           (userGoal ? `Sean's direct UI feedback: "${userGoal}"\n` : "Focus: cleaner button placement, larger effortless touch targets, crisp spacing & high-contrast readability on the 800x480 5-inch screen.\n") +
-          `Current styles.css tail (recent custom rules):\n${origCss.slice(-2600)}`,
+          `\nReal HTML selectors in public/index.html:\n${REAL_HUD_SELECTORS}\n\n` +
+          `Existing UI-Studio CSS rules already live (build incrementally on top of these):\n${existingInnerCss || "(none yet)"}\n\n` +
+          `Base styles.css tail:\n${origCss.slice(-1800)}`,
       });
       if (!pixelRes.ok) return { ok: false, error: pixelRes.error };
 
       postUiStudioMessage("pixel", pixelRes.text, { model: screenB64 ? `${pixelRes.model} + vision` : pixelRes.model });
 
-      // AGENT 2: CRAFT (UI & CSS Architect) — writes a clean, targeted CSS enhancement block appended/updated cleanly inside a managed UI-STUDIO section!
-      const markerStart = "/* === UI-STUDIO-AUTO-START === */";
-      const markerEnd = "/* === UI-STUDIO-AUTO-END === */";
-      const existingCustomBlock = origCss.includes(markerStart)
-        ? origCss.slice(origCss.indexOf(markerStart), origCss.indexOf(markerEnd) + markerEnd.length)
-        : "";
-
+      // AGENT 2: CRAFT (UI & CSS Architect) — incrementally patches/extends the existing stylesheet (NEVER throws it away!)
       const craftRes = await callGeminiUi({
-        maxTokens: 1800,
+        maxTokens: 2048,
         systemPrompt:
-          "You are Craft, a world-class embedded touchscreen UI/CSS architect for an 800x480 5-inch dark cyber-blue display (Atlas). Write a cohesive, high-impact CSS override block that implements @Pixel's critique (better button placement, generous touch hit-areas, clean visual hierarchy, crisp hover/active states, zero overflow on 800x480). Return 2 short bullets explaining the visual upgrade, followed by ONLY pure valid CSS inside a single ```css fenced block. Never use JS or comments starting with //. Keep background dark (#050a10 - #0a1624).",
+          "You are Craft, a world-class embedded touchscreen UI/CSS architect for an 800x480 5-inch dark cyber-blue display (Atlas). DO NOT rewrite the entire stylesheet from scratch — your CSS will be INCREMENTALLY MERGED into the existing stylesheet, keeping all prior working rules intact. Write ONLY the targeted CSS rules needed to implement @Pixel's critique using ONLY the real HTML classes provided (e.g. .nav-rail, NEVER .left-nav). Return 2 short bullets explaining the upgrade, followed by pure valid CSS inside a single ```css fenced block. Never use JS or // comments. Keep background dark (#050a10 - #0a1624).",
         userPrompt:
           `Pixel's critique:\n${pixelRes.text}\n\n` +
           (userGoal ? `Sean's priority: ${userGoal}\n` : "") +
-          `Existing UI-Studio override block:\n${existingCustomBlock || "(none yet)"}\n\n` +
-          `Key HTML classes & IDs on the 800x480 HUD:\n.kiosk-shell, .top-bar, .nav-rail, .nav-btn, .face-card, .jarvis-right, .jarvis-top, .mic-btn, .jarvis-feed, .msg, .dash-light-bar, .dim-pill, .quick-chips.clean-row, .chip-btn, .modes-grid, .mode-tile, .bulbs-strip, .bulb-chip`,
+          `Existing UI-Studio CSS rules (already preserved automatically — only output the rules you want to add or refine):\n${existingInnerCss || "(none yet)"}\n\n` +
+          `Real HTML selectors in public/index.html:\n${REAL_HUD_SELECTORS}`,
       });
       if (!craftRes.ok) return { ok: false, error: craftRes.error };
 
-      const match = craftRes.text.match(/```css\r?\n([\s\S]*?)```/i);
-      if (!match || !match[1].trim()) {
-        postUiStudioMessage("craft", `⚠️ Didn't generate a clean CSS block this pass — retrying next round.`);
-        return { ok: false, error: "No CSS block generated" };
-      }
-      const newCssBlock = `${markerStart}\n${match[1].trim()}\n${markerEnd}`;
-      const craftSummary = craftRes.text.slice(0, match.index).trim() || "Applied accessible 5-inch touchscreen layout & button polish.";
+      let extracted = extractCssBlock(craftRes.text);
+      let patchCheck = checkCssValid(extracted.css);
 
-      const nextCss = origCss.includes(markerStart) && origCss.includes(markerEnd)
+      // If first pass had a formatting/brace hiccup, repair it in place instead of throwing the pass away!
+      if (!patchCheck.ok) {
+        const repairRes = await callGeminiUi({
+          maxTokens: 1500,
+          systemPrompt:
+            "You are Craft. Repair the CSS snippet below so it is 100% valid CSS with balanced braces, no JS, and real selectors (.nav-rail, .nav-btn, .top-bar, .face-card, .jarvis-right, .dash-light-bar, .dim-pill, .chip-btn). Output ONLY a ```css fenced block.",
+          userPrompt: `Validation issue: ${patchCheck.error}\n\nDraft to fix:\n${craftRes.text.slice(0, 2200)}\n\nPixel's critique:\n${pixelRes.text}`,
+        });
+        if (repairRes.ok) {
+          const repaired = extractCssBlock(repairRes.text);
+          const repairedCheck = checkCssValid(repaired.css);
+          if (repairedCheck.ok) {
+            extracted = { css: repaired.css, summary: extracted.summary || "Applied incremental 5-inch touchscreen CSS refinement." };
+            patchCheck = repairedCheck;
+          }
+        }
+      }
+
+      // Secondary fallback: if Pixel already included a valid CSS block, sanitize & use it instead of wasting the round
+      if (!patchCheck.ok) {
+        const pixelCss = extractCssBlock(pixelRes.text);
+        if (checkCssValid(pixelCss.css).ok) {
+          extracted = { css: pixelCss.css, summary: "Applied & sanitized @Pixel's targeted touchscreen CSS patch incrementally." };
+          patchCheck = { ok: true };
+        }
+      }
+
+      if (!patchCheck.ok || !extracted.css) {
+        postUiStudioMessage("craft", `⚠️ Could not produce valid CSS after repair (${patchCheck.error || "empty"}) — keeping existing stylesheet untouched.`);
+        return { ok: false, error: patchCheck.error || "No CSS block generated" };
+      }
+
+      // Incrementally merge new/updated rules into the existing UI-STUDIO-AUTO stylesheet (never throws away prior work!)
+      const mergedInnerCss = mergeCssIncremental(existingInnerCss, extracted.css);
+      const newCssBlock = `${markerStart}\n${mergedInnerCss}\n${markerEnd}`;
+      const craftSummary = extracted.summary || "Incrementally patched & improved 5-inch touchscreen layout & button polish.";
+
+      const nextCss = hasMarkers
         ? origCss.replace(new RegExp(`${markerStart.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[\\s\\S]*?${markerEnd.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`), newCssBlock)
         : `${origCss.trimEnd()}\n\n${newCssBlock}\n`;
 
       const cssCheck = checkCssValid(nextCss);
       if (!cssCheck.ok) {
-        postUiStudioMessage("touchqa", `🛑 Blocked invalid CSS from @Craft: ${cssCheck.error}`);
+        postUiStudioMessage("touchqa", `🛑 Blocked invalid merged CSS from @Craft: ${cssCheck.error}`);
         return { ok: false, error: cssCheck.error };
       }
 
       fs.writeFileSync(cssPath, nextCss, "utf8");
-      postUiStudioMessage("craft", `### ✨ Updated \`public/styles.css\`\n${craftSummary}\n- **Handoff:** Passing to @TouchQA for DOM bindings, smoke tests & live 5-inch screen verification!`, {
+      const mergedRuleCount = parseTopLevelCssRules(mergedInnerCss).length;
+      postUiStudioMessage("craft", `### ✨ Incrementally Patched \`public/styles.css\` (${mergedRuleCount} active UI Studio rules)\n${craftSummary}\n- **Mode:** Merged onto existing stylesheet (all prior improvements preserved ✓)\n- **Handoff:** Passing to @TouchQA for DOM bindings, smoke tests & live 5-inch screen verification!`, {
         model: craftRes.model,
       });
 
