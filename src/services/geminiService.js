@@ -553,7 +553,7 @@ function parseMultiDeterministic(query) {
 export function parseDeterministicCommand(spoken, opts = {}) {
   const cleaned = String(spoken || "")
     .toLowerCase()
-    .replace(/\b(vega|hey vega|jarvis|hey jarvis|please|can you|could you|would you kindly)\b/g, "")
+    .replace(/\b(atlas|hey atlas|vega|hey vega|jarvis|hey jarvis|computer|please|can you|could you|would you kindly)\b/g, "")
     .trim();
 
   if (!cleaned) return { action: "none", speech: "Listening." };

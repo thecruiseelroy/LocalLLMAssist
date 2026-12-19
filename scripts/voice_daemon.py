@@ -40,7 +40,7 @@ SAMPLE_RATE = 16000
 VAD_WINDOW = 512  # 32ms @ 16kHz (native Silero VAD v5 frame size)
 VAD_BYTES = VAD_WINDOW * 2
 WAKE_PATTERN = re.compile(
-    r"\b(veg[a-z]*|veyga|vaga|fega|bega|mega|viga|baker|beggar|hey,?\s*god|okay,?\s*girl|hey,?\s*girl|bmo|jarvis|computer|nova)\b",
+    r"\b(atlas|at\s+last|vega|computer|jarvis)\b",
     re.IGNORECASE,
 )
 
@@ -179,10 +179,9 @@ def fix_transcript(text: str) -> str:
     if not s:
         return ""
     replacements = [
-        (r"^(?:hey,?\s*|a\s+|okay,?\s*)?\b(?:veg[a-z]*|veyga|vaga|fega|bega|begga|beggar|baker|bacon|mega|viga|there you go|here you go|we got(?:\s+a)?|we go|hey,?\s*god|hey,?\s*guy|okay,?\s*girl|hey,?\s*girl)\b", "Vega"),
-        (r"^(?:because|figure|bigger|began)\b(?=\s+(?:how|what|who|where|when|why|turn|set|open|close|play|pause|stop|mute|check|tell|run|give|dim|brighten|movie|status|lights?|tv|thermostat))", "Vega"),
-        (r"^(?:king|hey|a|okay)?\s*\bjarv(?:is|es|ice|us)\b", "Vega"),
-        (r"\bhouse\s+at\s+going\b", "how's it going"),
+        (r"^(?:hey,?\s*|a\s+|okay,?\s*)?\b(?:atlas|at\s+last)\b", "Atlas"),
+        (r"^(?:hey,?\s*|a\s+|okay,?\s*)?\b(?:veg[a-z]*|veyga|vaga)\b", "Atlas"),
+        (r"^(?:king|hey|a|okay)?\s*\bjarv(?:is|es|ice|us)\b", "Atlas"),
         (r"\b(?:it|in)\s+vidia\b", "Nvidia"),
         (r"\bstar\s+price\b", "stock price"),
         (r"\b(?:goby|go v|govi)\s+(lights?|lamps?|bulbs?)\b", r"Govee \1"),
@@ -445,14 +444,25 @@ def persistent_mic_loop():
                     wake_started = False
                     vstate.wake_state = "transcribing"
                     text = transcribe_samples(samples)
-                    # NO STRICT WAKE-WORD GATE! Send any real spoken sentence straight to V.E.G.A.
+                    # Clean, crisp "Atlas" wake gate (+ 5s follow-up window) so TV/room noise never fires accidentally!
                     low = re.sub(r"[^a-z0-9\s]", "", text.lower()).strip()
                     ignore_noise = {"", "a", "uh", "um", "oh", "ah", "hm", "hmm", "mhm", "eh"}
-                    if low and low not in ignore_noise:
+                    if awaiting_followup and low and low not in ignore_noise:
+                        awaiting_followup = False
                         cleaned = WAKE_PATTERN.sub("", text).strip(" ,.!?")
-                        final_cmd = cleaned if cleaned else "hey vega"
-                        print(f"[voice-dispatch] -> {final_cmd!r}", flush=True)
+                        final_cmd = cleaned if cleaned else text
+                        print(f"[atlas-followup] -> {final_cmd!r}", flush=True)
                         vstate.pending_commands.put(final_cmd)
+                    elif text and WAKE_PATTERN.search(text):
+                        cleaned = WAKE_PATTERN.sub("", text).strip(" ,.!?")
+                        if cleaned:
+                            print(f"[atlas-wake] -> {cleaned!r}", flush=True)
+                            vstate.pending_commands.put(cleaned)
+                        else:
+                            print("[atlas-wake] -> 'hey atlas' (opening 5s follow-up)", flush=True)
+                            vstate.pending_commands.put("hey atlas")
+                            awaiting_followup = True
+                            followup_deadline = time.time() + 5.0
                     vstate.wake_state = "listening" if vstate.wake_enabled else "idle"
 
                 if awaiting_followup and time.time() > followup_deadline:

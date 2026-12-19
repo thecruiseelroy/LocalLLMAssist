@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>V.E.G.A. // Raspberry Pi 5 Home Hub</title>
+  <title>A.T.L.A.S. (V.E.G.A.) // Raspberry Pi 5 Home Hub</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -12,7 +12,7 @@
     <header class="top-bar">
       <div class="brand">
         <span class="pulse-dot" id="apiStatusDot"></span>
-        <span class="brand-title">V.E.G.A.</span>
+        <span class="brand-title">A.T.L.A.S.</span>
         <span class="badge-model" id="modelBadge">QWEN LOCAL</span>
       </div>
 
@@ -29,7 +29,7 @@
     <div class="main-body">
       <!-- Left Touch Rail -->
       <nav class="nav-rail" aria-label="Primary sections">
-        <button class="nav-btn active" data-tab="jarvis"><span class="nav-ico">◈</span><span>V.E.G.A.</span></button>
+        <button class="nav-btn active" data-tab="jarvis"><span class="nav-ico">◈</span><span>ATLAS</span></button>
         <button class="nav-btn" data-tab="remote"><span class="nav-ico">⊞</span><span>REMOTE</span></button>
         <button class="nav-btn" data-tab="lights"><span class="nav-ico">☼</span><span>LIGHTS</span></button>
         <button class="nav-btn" data-tab="climate"><span class="nav-ico">♨</span><span>CLIMATE</span></button>
@@ -45,7 +45,7 @@
             <!-- Left: Ominous Glowing Blue Cyber Face -->
             <div class="face-card theme-vega" id="faceCard" data-mood="idle">
               <div class="face-hud-top">
-                <span class="face-state-pill" id="faceStatePill">SAY "VEGA"</span>
+                <span class="face-state-pill" id="faceStatePill">SAY "ATLAS"</span>
                 <div class="face-mini-btns">
                   <button class="face-mini-btn active" id="btnVisionToggle" title="Qwen Webcam Vision">👁</button>
                   <button class="face-mini-btn active" id="btnAlwaysOnToggle" title="Wake Word Listening (Hey Vega)">👂</button>
@@ -138,7 +138,7 @@
               </div>
 
               <!-- Fullscreen subtitle + floating quick controls -->
-              <div class="face-caption" id="faceCaption">V.E.G.A. online. Say "Vega" anytime.</div>
+              <div class="face-caption" id="faceCaption">A.T.L.A.S. online. Say "Atlas" anytime.</div>
               <div class="face-fs-bar">
                 <button class="touch-btn primary" id="btnFsMic">🎤 SPEAK</button>
                 <button class="touch-btn secondary" id="btnFsType">⌨ TYPE</button>
@@ -158,7 +158,7 @@
                   <span id="micLabel">SPEAK</span>
                 </button>
                 <div class="jarvis-input-wrap">
-                  <input id="jarvisInput" class="hud-input" type="text" placeholder='Say "Vega..." or type a command...' />
+                  <input id="jarvisInput" class="hud-input" type="text" placeholder='Say "Atlas..." or type a command...' />
                   <button class="touch-btn secondary kbd-trigger" data-target="jarvisInput" title="Touch Keyboard">⌨</button>
                   <button class="touch-btn primary" id="btnSendJarvis">SEND</button>
                 </div>
