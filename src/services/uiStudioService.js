@@ -173,6 +173,16 @@ async function callGeminiUi({ systemPrompt, userPrompt, imageBase64 = null, maxT
   return { ok: false, error: "Gemini UI call failed" };
 }
 
+const UI_FOCUS_ROTATION = [
+  "Left Navigation Rail (.nav-rail, .nav-btn, .nav-ico) — generous vertical touch targets, active glow & instant thumb readability",
+  "Top Status Bar (.top-bar, .brand, .tv-switcher, .top-actions, .icon-btn, .clock) — crisp spacing, clear active TV pill & zero crowding",
+  "Atlas Face Viewport & Mini Controls (.face-card, .face-hud-top, .face-state-pill, .face-mini-btn, .face-caption) — clean framing, legible caption & effortless taps",
+  "Voice & Chat Panel (.jarvis-right, .jarvis-top, .mic-btn, .jarvis-input-wrap, .jarvis-feed, .msg) — prominent mic trigger, scannable chat bubbles & smooth contrast",
+  "Light Dimmer & Presets Bar (.dash-light-bar, .dim-pill) — effortless slider thumb grip, crisp FULL/HALF/OFF pills & clear active state",
+  "Quick Media Controls Row (.quick-chips.clean-row, .chip-btn) — large 48px+ tactile media buttons with clear press feedback & balanced grid",
+  "Secondary Tabs & Cards (.modes-grid, .mode-tile, .bulbs-strip, .bulb-chip, .touch-btn) — sleek dark glass cards, clear spacing & high-contrast typography",
+];
+
 const REAL_HUD_SELECTORS = [
   "Layout & Top Bar: .kiosk-shell, .top-bar, .brand, .brand-title, .badge-model, .tv-switcher, .top-actions, .icon-btn, .clock, .main-body, .stage",
   "Left Nav Rail (NOTE: class is .nav-rail, NEVER .left-nav): .nav-rail, .nav-btn, .nav-btn.active, .nav-ico",
@@ -355,13 +365,16 @@ export async function runUiStudioCycle(trigger = "auto") {
 
       // AGENT 1: PIXEL (Vision Critic) — snaps a REAL screenshot of the 800x480 Pi screen & critiques button placement/accessibility!
       const screenB64 = await capturePiScreenBase64("/tmp/ui_studio_before.png");
+      const focusArea = UI_FOCUS_ROTATION[(num - 1) % UI_FOCUS_ROTATION.length];
       const pixelRes = await callGeminiUi({
         maxTokens: 600,
         imageBase64: screenB64,
         systemPrompt:
           "You are Pixel, a blunt 5-inch touchscreen (800x480) UX & Accessibility Critic inside Atlas's private #UI-STUDIO-ROOM. Look closely at the live screenshot (and existing CSS) and identify ONE high-impact layout, button-placement, touch-target (>=44px), spacing, or contrast improvement that makes Atlas feel like a sleek Tesla / Apple Home desk hub. ALWAYS use ONLY the real HTML classes provided (e.g. .nav-rail, NEVER invent .left-nav). Build on top of existing UI Studio improvements instead of repeating them. Format in crisp ChatGPT Markdown: `### 🎨 UX Critique #N` + 3 short 1-sentence bullets (`- **Problem Seen:** ...`, `- **Thumb-Zone Fix:** ...`, `- **CSS Target for @Craft:** ...`).",
         userPrompt:
-          (userGoal ? `Sean's direct UI feedback: "${userGoal}"\n` : "Focus: cleaner button placement, larger effortless touch targets, crisp spacing & high-contrast readability on the 800x480 5-inch screen.\n") +
+          (userGoal
+            ? `Sean's direct UI feedback (TOP PRIORITY): "${userGoal}"\n`
+            : `Assigned Focus Area for Pass #${num}: ${focusArea}\n`) +
           `\nReal HTML selectors in public/index.html:\n${REAL_HUD_SELECTORS}\n\n` +
           `Existing UI-Studio CSS rules already live (build incrementally on top of these):\n${existingInnerCss || "(none yet)"}\n\n` +
           `Base styles.css tail:\n${origCss.slice(-1800)}`,
@@ -521,12 +534,15 @@ export function getUiStudioSnapshot() {
 export function startUiStudioLoop() {
   if (process.env.NODE_ENV === "test" || uiLoopTimer) return;
   const tick = async () => {
+    let ok = false;
     try {
-      await runUiStudioCycle("auto");
+      const res = await runUiStudioCycle("auto");
+      ok = Boolean(res?.ok);
     } catch {}
-    uiLoopTimer = setTimeout(tick, 4 * 60 * 1000); // Autonomous Vision-driven UI upgrade every 4 minutes
+    // Always keep improving continuously! 30s after a shipped upgrade (gives kiosk time to render fresh screenshot), 12s on retry.
+    uiLoopTimer = setTimeout(tick, ok ? 30 * 1000 : 12 * 1000);
     uiLoopTimer.unref?.();
   };
-  uiLoopTimer = setTimeout(tick, 5000); // Start first auto-upgrade 5s after boot!
+  uiLoopTimer = setTimeout(tick, 4000); // Start immediately 4s after boot!
   uiLoopTimer.unref?.();
 }
