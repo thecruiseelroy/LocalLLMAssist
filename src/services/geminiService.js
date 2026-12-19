@@ -476,19 +476,24 @@ function hasMultipleDeviceDomains(lowerQ) {
   const trimmed = lowerQ.trim();
   if (trimmed.length < 15) return false;
 
-  if (QUESTION_PREFIX_RE.test(trimmed) || !HAS_CONJUNCTION_RE.test(trimmed)) {
-    return false;
-  }
+  QUESTION_PREFIX_RE.lastIndex = 0;
+  if (QUESTION_PREFIX_RE.test(trimmed)) return false;
 
+  HAS_CONJUNCTION_RE.lastIndex = 0;
+  if (!HAS_CONJUNCTION_RE.test(trimmed)) return false;
+
+  APP_TRIGGER_RE.lastIndex = 0;
   const requiredCount = APP_TRIGGER_RE.test(trimmed) ? 1 : 2;
   const totalDomains = DEVICE_DOMAIN_RES.length;
   let count = 0;
-  let index = 0;
 
-  for (const domainRe of DEVICE_DOMAIN_RES) {
-    if (count + (totalDomains - index) < requiredCount) {
+  for (let i = 0; i < totalDomains; i++) {
+    if (count + (totalDomains - i) < requiredCount) {
       return false;
     }
+
+    const domainRe = DEVICE_DOMAIN_RES[i];
+    if (domainRe.global) domainRe.lastIndex = 0;
 
     if (domainRe.test(trimmed)) {
       count++;
@@ -496,7 +501,6 @@ function hasMultipleDeviceDomains(lowerQ) {
         return true;
       }
     }
-    index++;
   }
 
   return false;
