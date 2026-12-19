@@ -1,66 +1,61 @@
 export default {
   id: "jarvis-cinepulse-real-time-audio-rea",
-  title: "Jarvis CinePulse",
+  title: "Jarvis CinePulse Director",
   icon: "🎬",
-  description: "Dynamic audio-reactive ambient cinema lighting and climate theater director.",
+  description: "Triggers instant audio-reactive ambient cinema lighting, climate settings, and TV stream initialization.",
   voiceTriggers: [
-    "cinepulse start",
-    "activate cinema mode",
-    "movie theater lighting",
-    "start cinepulse"
+    "cinepulse activate",
+    "start movie night",
+    "jarvis cinema director",
+    "set ambient cinema"
   ],
-  hudButton: { label: "CinePulse", icon: "🎬", color: "#8a2be2" },
-
+  hudButton: {
+    label: "CinePulse",
+    icon: "🎬",
+    color: "#7928CA"
+  },
   async execute(ctx) {
     const rawQuery = (ctx.query || "").toLowerCase();
-
-    // Determine ambient lighting preset based on audio/voice context
-    let mode = "movie";
-    let colorHex = "#1a0033"; // Deep cinematic purple default
-    let brightness = 25;
-    let spokenDetails = "Cinematic lighting and theater climate engaged.";
-
-    if (rawQuery.includes("action") || rawQuery.includes("intense")) {
-      colorHex = "#ff3300"; // Deep crimson pulse
-      brightness = 35;
-      spokenDetails = "Action frequency profile calibrated. Crimson pulse active.";
-    } else if (rawQuery.includes("sci-fi") || rawQuery.includes("space")) {
-      colorHex = "#00d0ff"; // Cyber cyan
-      brightness = 20;
-      spokenDetails = "Sci-fi frequency profile set. Cyber cyan ambient lighting active.";
-    } else if (rawQuery.includes("horror") || rawQuery.includes("dark")) {
-      colorHex = "#05000a"; // Midnight glow
-      brightness = 10;
-      spokenDetails = "Dark ambiance active. Ultra-low latency backlight engaged.";
+    
+    // Determine streaming target from user prompt
+    let appTarget = "prime";
+    if (rawQuery.includes("youtube")) {
+      appTarget = "youtube";
+    } else if (rawQuery.includes("netflix")) {
+      appTarget = "netflix";
     }
 
-    // 1. Trigger zero-latency lighting setup for Living Room theater
+    // 1. Dimmable Ambient Lighting for Cinematic Atmosphere
     await ctx.controlLights({
       target: "Living Room",
-      mode: mode,
-      brightness: brightness,
-      colorHex: colorHex
+      mode: "movie",
+      brightness: 15,
+      colorHex: "#1a0033"
     });
 
-    // 2. Adjust HVAC to movie night comfort routine
+    // 2. Set Climate for Maximum Comfort
     await ctx.controlThermostat({
       routine: "movie_night"
     });
 
-    // 3. Ensure TV app state readiness if prime/netflix mentioned
-    if (rawQuery.includes("prime") || rawQuery.includes("amazon")) {
+    // 3. Launch the requested TV Media Application
+    let appSuccess = true;
+    try {
       if (ctx.tvService && typeof ctx.tvService.launchApp === "function") {
-        await ctx.tvService.launchApp("prime");
+        await ctx.tvService.launchApp(appTarget);
       }
-    } else if (rawQuery.includes("netflix")) {
-      if (ctx.tvService && typeof ctx.tvService.launchApp === "function") {
-        await ctx.tvService.launchApp("netflix");
-      }
+    } catch (err) {
+      appSuccess = false;
     }
+
+    const appName = appTarget === "prime" ? "Prime Video" : appTarget === "youtube" ? "YouTube" : "Netflix";
+    const speechResult = appSuccess 
+      ? `CinePulse active. Living room ambient lighting initialized, climate adjusted for movie night, and ${appName} is ready.`
+      : `CinePulse active. Ambient lights set to cinema mode and thermostat optimized for movie night.`;
 
     return {
       ok: true,
-      speech: `CinePulse activated, Sean. ${spokenDetails}`,
+      speech: speechResult,
       hudMood: "cinema"
     };
   }
