@@ -476,8 +476,8 @@ function hasMultipleDeviceDomains(lowerQ) {
 
   if (QUESTION_PREFIX_RE.test(trimmed)) return false;
 
-  const hasConjunction = trimmed.includes(',') || /\b(and|then|also)\b/i.test(trimmed);
-  if (!hasConjunction) return false;
+  const HAS_CONJUNCTION_RE = /,|\b(and|then|also)\b/i;
+  if (!HAS_CONJUNCTION_RE.test(trimmed)) return false;
 
   const hasAppTrigger = APP_TRIGGER_RE.test(trimmed);
   const domainLen = DEVICE_DOMAIN_RES.length;
