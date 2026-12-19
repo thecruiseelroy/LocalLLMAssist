@@ -37,7 +37,10 @@ PIPER_MODEL_PATH = os.environ.get(
 SAMPLE_RATE = 16000
 VAD_WINDOW = 512  # 32ms @ 16kHz (native Silero VAD v5 frame size)
 VAD_BYTES = VAD_WINDOW * 2
-WAKE_PATTERN = re.compile(r"\b(vega|vegas|veyga|vaga|fega|bega|mega|viga|bmo|jarvis)\b", re.IGNORECASE)
+WAKE_PATTERN = re.compile(
+    r"\b(vega|vegas|veyga|vaga|fega|bega|mega|viga|bmo|jarvis|computer)\b",
+    re.IGNORECASE,
+)
 
 cam_lock = threading.Lock()
 stt_lock = threading.Lock()
@@ -121,8 +124,10 @@ def fix_transcript(text: str) -> str:
     if not s:
         return ""
     replacements = [
-        (r"^(?:hey|a|okay)?\s*\b(?:vegas|veyga|vaga|begga|mega|there you go)\b", "Vega"),
+        (r"^(?:hey|a|okay)?\s*\b(?:vegas|veyga|vaga|fega|bega|begga|mega|viga|there you go|here you go|we got(?:\s+a)?|we go)\b", "Vega"),
+        (r"^(?:because|figure|bigger|began)\b(?=\s+(?:how|what|who|where|when|why|turn|set|open|close|play|pause|stop|mute|check|tell|run|give|dim|brighten|movie|status|lights?|tv|thermostat))", "Vega"),
         (r"^(?:king|hey|a|okay)?\s*\bjarv(?:is|es|ice|us)\b", "Vega"),
+        (r"\bhouse\s+at\s+going\b", "how's it going"),
         (r"\b(?:it|in)\s+vidia\b", "Nvidia"),
         (r"\bstar\s+price\b", "stock price"),
         (r"\b(?:goby|go v|govi)\s+(lights?|lamps?|bulbs?)\b", r"Govee \1"),
