@@ -484,7 +484,7 @@ function hasMultipleDeviceDomains(lowerQ) {
 
   for (let i = 0; i < domainLen; i++) {
     const re = DEVICE_DOMAIN_RES[i];
-    if (re.global || re.sticky) {
+    if (re.lastIndex !== 0 && (re.global || re.sticky)) {
       re.lastIndex = 0;
     }
 
