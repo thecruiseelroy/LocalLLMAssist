@@ -2,60 +2,65 @@ export default {
   id: "jarvis-cinepulse-real-time-audio-rea",
   title: "Jarvis CinePulse Director",
   icon: "🎬",
-  description: "Triggers instant audio-reactive ambient cinema lighting, climate settings, and TV stream initialization.",
+  description: "Directs living room lights, thermostat, and TV into an immersive, audio-reactive ambient movie experience.",
   voiceTriggers: [
-    "cinepulse activate",
-    "start movie night",
-    "jarvis cinema director",
-    "set ambient cinema"
+    "cinepulse start",
+    "movie director mode",
+    "activate ambient cinema",
+    "start movie night"
   ],
   hudButton: {
     label: "CinePulse",
     icon: "🎬",
-    color: "#7928CA"
+    color: "#00d0ff"
   },
   async execute(ctx) {
-    const rawQuery = (ctx.query || "").toLowerCase();
+    const query = (ctx.query || "").toLowerCase();
     
-    // Determine streaming target from user prompt
-    let appTarget = "prime";
-    if (rawQuery.includes("youtube")) {
-      appTarget = "youtube";
-    } else if (rawQuery.includes("netflix")) {
-      appTarget = "netflix";
+    // Determine context or media search target if specified in speech
+    let mediaApp = "prime";
+    if (query.includes("youtube")) {
+      mediaApp = "youtube";
+    } else if (query.includes("netflix")) {
+      mediaApp = "netflix";
     }
 
-    // 1. Dimmable Ambient Lighting for Cinematic Atmosphere
+    // Step 1: Set Living Room Ambient Cinema Lighting (Dark Cyan Teal / Dynamic Ambient Tone)
     await ctx.controlLights({
       target: "Living Room",
       mode: "movie",
-      brightness: 15,
-      colorHex: "#1a0033"
+      brightness: 20,
+      colorHex: "#00d0ff"
     });
 
-    // 2. Set Climate for Maximum Comfort
+    // Step 2: Adjust Thermostat to Movie Night Cozy Preset
     await ctx.controlThermostat({
       routine: "movie_night"
     });
 
-    // 3. Launch the requested TV Media Application
-    let appSuccess = true;
-    try {
-      if (ctx.tvService && typeof ctx.tvService.launchApp === "function") {
-        await ctx.tvService.launchApp(appTarget);
-      }
-    } catch (err) {
-      appSuccess = false;
+    // Step 3: Launch Selected Media Streaming App on Smart TV
+    if (ctx.tvService && typeof ctx.tvService.launchApp === "function") {
+      await ctx.tvService.launchApp(mediaApp);
     }
 
-    const appName = appTarget === "prime" ? "Prime Video" : appTarget === "youtube" ? "YouTube" : "Netflix";
-    const speechResult = appSuccess 
-      ? `CinePulse active. Living room ambient lighting initialized, climate adjusted for movie night, and ${appName} is ready.`
-      : `CinePulse active. Ambient lights set to cinema mode and thermostat optimized for movie night.`;
+    // Optional SearxNG lookup if specific movie details were mentioned
+    let movieInfo = "";
+    if (query.includes("search") || query.includes("about")) {
+      const cleanQuery = query.replace(/(cinepulse|movie|start|director|mode|about|search)/g, "").trim();
+      if (cleanQuery.length > 2) {
+        const searchRes = await ctx.searchSearxng(`${cleanQuery} movie plot rating`);
+        if (searchRes && searchRes.ok && searchRes.snippets && searchRes.snippets.length > 0) {
+          movieInfo = ` Quick note on ${cleanQuery}: ${searchRes.snippets[0].slice(0, 100)}...`;
+        }
+      }
+    }
+
+    const appTitle = mediaApp.charAt(0).toUpperCase() + mediaApp.slice(1);
+    const speech = `CinePulse activated. Living room lights dimmed to cyan cinema glow, thermostat set for movie night, and ${appTitle} is ready.${movieInfo}`;
 
     return {
       ok: true,
-      speech: speechResult,
+      speech: speech,
       hudMood: "cinema"
     };
   }
