@@ -1599,4 +1599,76 @@ html, body {
   color: #ffffff;
   box-shadow: inset 3px 0 0 var(--cyber-blue), 0 0 10px var(--cyber-blue-glow);
 }
+
+.jarvis-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  background: rgba(10, 22, 36, 0.6);
+  border-bottom: 1px solid var(--border-glow);
+  box-sizing: border-box;
+}
+
+.mic-btn {
+  height: 44px;
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  background: var(--cyber-blue-dim);
+  border: 1px solid var(--cyber-blue);
+  color: var(--cyber-blue);
+  box-shadow: 0 0 10px var(--cyber-blue-glow);
+  border-radius: 8px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background 0.1s ease, color 0.1s ease, box-shadow 0.1s ease, transform 0.05s ease;
+}
+
+.mic-btn:hover {
+  background: rgba(0, 240, 255, 0.25);
+  box-shadow: 0 0 14px var(--cyber-blue-glow);
+}
+
+.mic-btn:active {
+  background: var(--cyber-blue);
+  color: var(--bg-dark);
+  transform: translateY(1px);
+  box-shadow: 0 0 18px var(--cyber-blue);
+}
+
+.jarvis-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 8px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+}
+
+.msg {
+  position: relative;
+  background: rgba(10, 22, 36, 0.9);
+  border: 1px solid var(--border-glow);
+  border-left: 3px solid var(--cyber-blue);
+  border-radius: 8px;
+  padding: 10px 14px;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.35;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+.msg .msg-sub,
+.msg small,
+.msg span {
+  color: var(--text-main);
+  opacity: 0.95;
+  font-weight: 500;
+}
 /* === UI-STUDIO-AUTO-END === */
