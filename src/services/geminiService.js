@@ -483,13 +483,13 @@ function hasMultipleDeviceDomains(lowerQ) {
   let count = 0;
 
   for (let i = 0; i < domainLen; i++) {
-    if (!hasAppTrigger && (count + (domainLen - i)) < 2) {
-      return false;
-    }
-
     const re = DEVICE_DOMAIN_RES[i];
     if (re.global || re.sticky) {
       re.lastIndex = 0;
+    }
+
+    if (!hasAppTrigger && (count + (domainLen - i)) < 2) {
+      return false;
     }
 
     if (re.test(trimmed)) {
