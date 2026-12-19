@@ -1531,6 +1531,7 @@ html, body {
   display: flex;
   gap: 8px;
   align-items: center;
+  flex-shrink: 0;
 }
 
 .face-mini-btn {
@@ -2032,6 +2033,10 @@ html, body {
   border-bottom: 1px solid rgba(0, 240, 255, 0.15);
   z-index: 5;
   box-sizing: border-box;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  gap: 12px;
 }
 
 .face-state-pill {
@@ -2050,6 +2055,7 @@ html, body {
   border-radius: 14px;
   box-shadow: 0 0 10px var(--cyber-blue-glow);
   text-shadow: 0 0 4px var(--cyber-blue);
+  flex-shrink: 0;
 }
 
 .face-caption {
@@ -2174,5 +2180,9 @@ html, body {
   letter-spacing: 0.8px;
   color: var(--cyber-blue);
   padding-left: 6px;
+}
+
+.face-hud-top::-webkit-scrollbar {
+  display: none;
 }
 /* === UI-STUDIO-AUTO-END === */
