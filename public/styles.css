@@ -1490,9 +1490,9 @@ html, body {
 
 .nav-rail {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   flex-direction: column;
-  padding: 6px 4px;
+  padding: 6px;
 }
 
 .nav-btn, .mic-btn {
@@ -1571,8 +1571,8 @@ html, body {
 }
 
 .nav-btn {
-  min-height: 60px;
-  min-width: 68px;
+  min-height: 64px;
+  min-width: 72px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1583,12 +1583,12 @@ html, body {
   font-weight: 700;
   letter-spacing: 0.5px;
   text-transform: uppercase;
-  border-radius: 8px;
+  border-radius: 10px;
   box-sizing: border-box;
   touch-action: manipulation;
   transition: background 0.1s ease, border-color 0.1s ease, box-shadow 0.1s ease, color 0.1s ease;
   color: var(--text-main);
-  background: rgba(10, 22, 36, 0.6);
+  background: rgba(10, 22, 36, 0.7);
   border: 1px solid var(--border-glow);
   border-left: 3px solid transparent;
 }
@@ -1608,11 +1608,11 @@ html, body {
 }
 
 .nav-btn.active {
-  background: linear-gradient(90deg, var(--cyber-blue-dim) 0%, rgba(10, 22, 36, 0.8) 100%);
+  background: linear-gradient(90deg, rgba(0, 240, 255, 0.22) 0%, rgba(10, 22, 36, 0.95) 100%);
   border-color: var(--cyber-blue);
   color: #ffffff;
-  box-shadow: 0 0 14px var(--cyber-blue-glow);
-  border-left: 4px solid var(--cyber-blue);
+  box-shadow: 0 0 16px var(--cyber-blue-glow), inset 0 0 12px rgba(0, 240, 255, 0.15);
+  border-left: 5px solid var(--cyber-blue);
 }
 
 .jarvis-top {
@@ -1887,6 +1887,8 @@ html, body {
 .nav-btn.active svg {
   color: #ffffff;
   opacity: 1;
+  transform: scale(1.1);
+  filter: drop-shadow(0 0 6px var(--cyber-blue));
 }
 
 .tv-switcher {
