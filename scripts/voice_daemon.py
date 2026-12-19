@@ -4,6 +4,7 @@ Fast Local Voice (Moonshine Base ONNX + Silero VAD v5 + Piper TTS) & Webcam Daem
 for J.A.R.V.I.S. Raspberry Pi 5. Runs on 127.0.0.1:4112.
 """
 
+import base64
 import collections
 import gc
 import io
@@ -14,6 +15,7 @@ import re
 import subprocess
 import threading
 import time
+import urllib.request
 import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -105,16 +107,70 @@ def normalize_speech(samples: np.ndarray) -> np.ndarray:
     x = samples.astype(np.float32) - float(np.mean(samples))
     peak = float(np.max(np.abs(x)))
     if peak > 0.01:
-        gain = min(0.70 / peak, 8.0)
+        gain = min(0.75 / peak, 8.0)
         x = np.clip(x * gain, -1.0, 1.0)
-    # Auto-trim softly so quiet starting consonants ("V...", "C...", "H...") are NEVER chopped off!
-    active = np.where(np.abs(x) >= 0.03)[0]
-    if len(active) > 0:
-        start = max(0, int(active[0]) - int(SAMPLE_RATE * 0.25))
-        end = min(len(x), int(active[-1]) + int(SAMPLE_RATE * 0.25))
-        x = x[start:end]
-    pad = np.zeros(int(SAMPLE_RATE * 0.05), dtype=np.float32)
+    # Trim using 32ms frame RMS (ignores single-sample desk clicks so Moonshine never sees 800ms leading silence!)
+    win = 512
+    n_frames = len(x) // win
+    if n_frames > 0:
+        frames = x[: n_frames * win].reshape(n_frames, win)
+        rms = np.sqrt(np.mean(frames * frames, axis=1))
+        voiced = np.where(rms >= 0.03)[0]
+        if len(voiced) > 0:
+            start = max(0, int(voiced[0]) * win - int(SAMPLE_RATE * 0.12))
+            end = min(len(x), (int(voiced[-1]) + 1) * win + int(SAMPLE_RATE * 0.18))
+            x = x[start:end]
+    pad = np.zeros(int(SAMPLE_RATE * 0.04), dtype=np.float32)
     return np.concatenate([pad, x, pad])
+
+
+def _load_gemini_key() -> str:
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if key:
+        return key
+    env_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
+    try:
+        with open(env_path, "r", encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("GEMINI_API_KEY="):
+                    return line.split("=", 1)[1].strip().strip('"').strip("'")
+    except Exception:
+        pass
+    return ""
+
+
+def transcribe_with_gemini_fallback(audio: np.ndarray) -> str:
+    """Google-grade speech fallback when local Moonshine returns empty on real voice."""
+    key = _load_gemini_key()
+    if not key:
+        return ""
+    try:
+        buf = io.BytesIO()
+        pcm16 = np.clip(audio * 32767.0, -32768, 32767).astype(np.int16)
+        with wave.open(buf, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(SAMPLE_RATE)
+            wf.writeframes(pcm16.tobytes())
+        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={key}"
+        payload = json.dumps({
+            "contents": [{
+                "parts": [
+                    {"text": "Transcribe the spoken English words exactly. If it is only background noise or silence, return an empty string. Output ONLY the transcript text."},
+                    {"inlineData": {"mimeType": "audio/wav", "data": b64}},
+                ]
+            }],
+            "generationConfig": {"temperature": 0.0, "maxOutputTokens": 80, "thinkingConfig": {"thinkingBudget": 0}},
+        }).encode("utf-8")
+        req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+        return "".join(p.get("text", "") for p in parts).strip()
+    except Exception as exc:
+        print(f"[stt-gemini-fallback] err={exc}", flush=True)
+        return ""
 
 
 def fix_transcript(text: str) -> str:
@@ -158,9 +214,14 @@ def transcribe_samples(samples: np.ndarray) -> str:
         stream.accept_waveform(SAMPLE_RATE, audio)
         recognizer.decode_stream(stream)
         raw_text = (stream.result.text or "").strip()
+        engine_tag = "moonshine"
+        if not raw_text and raw_peak >= 0.10 and len(audio) >= int(SAMPLE_RATE * 0.55):
+            raw_text = transcribe_with_gemini_fallback(audio)
+            if raw_text:
+                engine_tag = "gemini-audio"
         text = fix_transcript(raw_text)
         print(
-            f"[stt-moonshine] dur={len(audio)/SAMPLE_RATE:.2f}s peak={raw_peak:.3f} "
+            f"[stt-{engine_tag}] dur={len(audio)/SAMPLE_RATE:.2f}s peak={raw_peak:.3f} "
             f"stt={time.time()-t0:.2f}s raw={raw_text!r} fixed={text!r}",
             flush=True,
         )
