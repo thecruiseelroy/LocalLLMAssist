@@ -140,43 +140,39 @@ async function capturePiScreenBase64(outPath = "/tmp/ui_studio_screen.png") {
 }
 
 const OLLAMA_URL = (process.env.OLLAMA_HOST || "http://127.0.0.1:11434").replace(/\/$/, "");
-const PIXEL_QWEN_MODEL = process.env.UI_PIXEL_MODEL || "qwen3.5:0.8b";
+const PIXEL_QWEN_MODEL = process.env.UI_PIXEL_MODEL || "qwen2.5-coder:1.5b";
 const CRAFT_QWEN_MODEL = process.env.UI_CRAFT_MODEL || "qwen2.5-coder:1.5b";
 
-async function callLocalQwenUi({ model = CRAFT_QWEN_MODEL, systemPrompt, userPrompt, imageBase64 = null, maxTokens = 1400 }) {
+async function callLocalQwenUi({ model = CRAFT_QWEN_MODEL, systemPrompt, userPrompt, maxTokens = 900 }) {
   if (process.env.NODE_ENV === "test") return { ok: false, error: "Test mode" };
-  const modelsToTry = [...new Set([model, "qwen2.5-coder:1.5b", "qwen3:1.7b", "qwen3.5:0.8b"])];
+  const modelsToTry = [...new Set([model, "qwen2.5-coder:1.5b", "qwen3.5:0.8b", "qwen3:1.7b"])];
   for (const m of modelsToTry) {
     try {
-      const userMsg = { role: "user", content: userPrompt };
-      // Qwen 3.5 supports native local vision images in Ollama
-      if (imageBase64 && /qwen3\.5|vl/i.test(m)) {
-        userMsg.images = [imageBase64];
-      }
+      const payload = {
+        model: m,
+        stream: false,
+        keep_alive: "15m",
+        options: {
+          temperature: 0.35,
+          num_ctx: 2048,
+          num_predict: maxTokens,
+        },
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+      };
+      if (/qwen3/i.test(m)) payload.think = false;
       const resp = await fetch(`${OLLAMA_URL}/api/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: m,
-          stream: false,
-          think: false,
-          keep_alive: "5m",
-          options: {
-            temperature: 0.35,
-            num_ctx: 2048,
-            num_predict: maxTokens,
-          },
-          messages: [
-            { role: "system", content: systemPrompt },
-            userMsg,
-          ],
-        }),
+        body: JSON.stringify(payload),
         signal: AbortSignal.timeout(90000),
       });
       if (!resp.ok) continue;
       const data = await resp.json();
       const text = String(data?.message?.content || "").replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
-      if (text) return { ok: true, model: m, usedVision: Boolean(userMsg.images), text };
+      if (text) return { ok: true, model: m, text };
     } catch {}
   }
   return { ok: false, error: "Local Qwen Ollama call failed" };
@@ -372,30 +368,28 @@ export async function runUiStudioCycle(trigger = "auto") {
             .trim()
         : "";
 
-      // AGENT 1: PIXEL (Local Qwen Vision Critic) — snaps a REAL screenshot of the 800x480 Pi screen & critiques button placement/accessibility!
-      const screenB64 = await capturePiScreenBase64("/tmp/ui_studio_before.png");
+      // AGENT 1: PIXEL (Local Qwen UX Critic) — inspects live styles.css + 800x480 HUD layout & critiques button placement/accessibility!
       const focusArea = UI_FOCUS_ROTATION[(num - 1) % UI_FOCUS_ROTATION.length];
       const pixelRes = await callLocalQwenUi({
         model: PIXEL_QWEN_MODEL,
-        maxTokens: 450,
-        imageBase64: screenB64,
+        maxTokens: 320,
         systemPrompt:
-          "You are Pixel, a blunt 5-inch touchscreen (800x480) UX & Accessibility Critic inside Atlas's private #UI-STUDIO-ROOM. Look closely at the live screenshot (and existing CSS) and identify ONE high-impact layout, button-placement, touch-target (>=44px), spacing, or contrast improvement that makes Atlas feel like a sleek Tesla / Apple Home desk hub. ALWAYS use ONLY the real HTML classes provided (e.g. .nav-rail, NEVER invent .left-nav). Build on top of existing UI Studio improvements instead of repeating them. Format in crisp ChatGPT Markdown: `### 🎨 UX Critique #N` + 3 short 1-sentence bullets (`- **Problem Seen:** ...`, `- **Thumb-Zone Fix:** ...`, `- **CSS Target for @Craft:** ...`).",
+          "You are Pixel, a blunt 5-inch touchscreen (800x480) UX & Accessibility Critic inside Atlas's private #UI-STUDIO-ROOM. Inspect the existing CSS rules and identify ONE high-impact layout, button-placement, touch-target (>=44px), spacing, or contrast improvement that makes Atlas feel like a sleek Tesla / Apple Home desk hub. ALWAYS use ONLY the real HTML classes provided (e.g. .nav-rail, NEVER invent .left-nav). Build on top of existing UI Studio improvements instead of repeating them. Format in crisp ChatGPT Markdown: `### 🎨 UX Critique #N` + 3 short 1-sentence bullets (`- **Problem Seen:** ...`, `- **Thumb-Zone Fix:** ...`, `- **CSS Target for @Craft:** ...`).",
         userPrompt:
           (userGoal
             ? `Sean's direct UI feedback (TOP PRIORITY): "${userGoal}"\n`
             : `Assigned Focus Area for Pass #${num}: ${focusArea}\n`) +
           `\nReal HTML selectors in public/index.html:\n${REAL_HUD_SELECTORS}\n\n` +
-          `Existing UI-Studio CSS rules already live (tail):\n${(existingInnerCss || "(none yet)").slice(-1200)}`,
+          `Existing UI-Studio CSS rules already live (tail):\n${(existingInnerCss || "(none yet)").slice(-1000)}`,
       });
       if (!pixelRes.ok) return { ok: false, error: pixelRes.error };
 
-      postUiStudioMessage("pixel", pixelRes.text, { model: pixelRes.usedVision ? `${pixelRes.model} + vision` : pixelRes.model });
+      postUiStudioMessage("pixel", pixelRes.text, { model: pixelRes.model });
 
       // AGENT 2: CRAFT (Local Qwen Coder UI/CSS Architect) — incrementally patches/extends the existing stylesheet (NEVER throws it away!)
       const craftRes = await callLocalQwenUi({
         model: CRAFT_QWEN_MODEL,
-        maxTokens: 1200,
+        maxTokens: 700,
         systemPrompt:
           "You are Craft, a world-class embedded touchscreen UI/CSS architect for an 800x480 5-inch dark cyber-blue display (Atlas). DO NOT rewrite the entire stylesheet from scratch — your CSS will be INCREMENTALLY MERGED into the existing stylesheet, keeping all prior working rules intact. Write ONLY the targeted CSS rules needed to implement @Pixel's critique using ONLY the real HTML classes provided (e.g. .nav-rail, NEVER .left-nav). Return 2 short bullets explaining the upgrade, followed by pure valid CSS inside a single ```css fenced block. Never use JS or // comments. Keep background dark (#050a10 - #0a1624).",
         userPrompt:
