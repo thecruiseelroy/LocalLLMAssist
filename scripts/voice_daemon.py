@@ -38,7 +38,7 @@ SAMPLE_RATE = 16000
 VAD_WINDOW = 512  # 32ms @ 16kHz (native Silero VAD v5 frame size)
 VAD_BYTES = VAD_WINDOW * 2
 WAKE_PATTERN = re.compile(
-    r"\b(vega|vegas|veyga|vaga|fega|bega|mega|viga|baker|beggar|hey,?\s*god|bmo|jarvis|computer|nova)\b",
+    r"\b(veg[a-z]*|veyga|vaga|fega|bega|mega|viga|baker|beggar|hey,?\s*god|okay,?\s*girl|hey,?\s*girl|bmo|jarvis|computer|nova)\b",
     re.IGNORECASE,
 )
 
@@ -123,7 +123,7 @@ def fix_transcript(text: str) -> str:
     if not s:
         return ""
     replacements = [
-        (r"^(?:hey,?\s*|a\s+|okay,?\s*)?\b(?:vegas|veyga|vaga|fega|bega|begga|beggar|baker|bacon|mega|viga|there you go|here you go|we got(?:\s+a)?|we go|hey,?\s*god|hey,?\s*guy)\b", "Vega"),
+        (r"^(?:hey,?\s*|a\s+|okay,?\s*)?\b(?:veg[a-z]*|veyga|vaga|fega|bega|begga|beggar|baker|bacon|mega|viga|there you go|here you go|we got(?:\s+a)?|we go|hey,?\s*god|hey,?\s*guy|okay,?\s*girl|hey,?\s*girl)\b", "Vega"),
         (r"^(?:because|figure|bigger|began)\b(?=\s+(?:how|what|who|where|when|why|turn|set|open|close|play|pause|stop|mute|check|tell|run|give|dim|brighten|movie|status|lights?|tv|thermostat))", "Vega"),
         (r"^(?:king|hey|a|okay)?\s*\bjarv(?:is|es|ice|us)\b", "Vega"),
         (r"\bhouse\s+at\s+going\b", "how's it going"),
