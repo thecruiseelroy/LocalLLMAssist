@@ -469,14 +469,14 @@ const DEVICE_DOMAIN_RES = [
   /\b(?:volume|mute|unmute|louder|quieter)\b/
 ];
 
+const HAS_CONJUNCTION_RE = /,|\b(and|then|also)\b/i;
+
 function hasMultipleDeviceDomains(lowerQ) {
   if (typeof lowerQ !== 'string') return false;
   const trimmed = lowerQ.trim();
   if (trimmed.length < 15) return false;
 
   if (QUESTION_PREFIX_RE.test(trimmed)) return false;
-
-  const HAS_CONJUNCTION_RE = /,|\b(and|then|also)\b/i;
   if (!HAS_CONJUNCTION_RE.test(trimmed)) return false;
 
   const hasAppTrigger = APP_TRIGGER_RE.test(trimmed);
@@ -484,7 +484,7 @@ function hasMultipleDeviceDomains(lowerQ) {
   let count = 0;
 
   for (let i = 0; i < domainLen; i++) {
-    if (!hasAppTrigger && count + (domainLen - i) < 2) {
+    if (!hasAppTrigger && (count + (domainLen - i) < 2)) {
       return false;
     }
 
