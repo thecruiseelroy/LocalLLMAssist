@@ -28,17 +28,37 @@ const ALIASES = [
 ];
 
 export function normalizeFactKey(query) {
-  let s = String(query || "").toLowerCase().trim();
-  s = s.replace(/['’]s\b/g, "");
-  for (const [pat, rep] of ALIASES) {
-    s = s.replace(pat, rep);
+  if (typeof query !== "string" || !query.length) return "";
+
+  const cleaned = query
+    .toLowerCase()
+    .replace(/['’]s\b/g, "")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .trim();
+
+  if (!cleaned) return "";
+
+  let s = cleaned;
+  if (typeof ALIASES !== "undefined" && Array.isArray(ALIASES)) {
+    for (let i = 0; i < ALIASES.length; i++) {
+      const [pat, rep] = ALIASES[i];
+      s = s.replace(pat, rep);
+    }
   }
-  s = s.replace(/[^a-z0-9\s]/g, " ");
-  const tokens = s
-    .split(/\s+/)
-    .filter((w) => w && !STOP_WORDS.has(w));
-  if (!tokens.length) return "";
-  return [...new Set(tokens)].sort().join(" ");
+
+  const rawTokens = s.split(/\s+/);
+  const stopWordsSet = typeof STOP_WORDS !== "undefined" ? STOP_WORDS : null;
+  const seen = new Set();
+
+  for (let i = 0; i < rawTokens.length; i++) {
+    const w = rawTokens[i];
+    if (w && (!stopWordsSet || !stopWordsSet.has(w))) {
+      seen.add(w);
+    }
+  }
+
+  if (seen.size === 0) return "";
+  return Array.from(seen).sort().join(" ");
 }
 
 export function classifyFactTtlMs(query) {
@@ -65,9 +85,12 @@ export function classifyFactTtlMs(query) {
 function loadCacheFile() {
   try {
     if (!fs.existsSync(CACHE_FILE)) return {};
-    const raw = fs.readFileSync(CACHE_FILE, "utf8");
+
+    const raw = fs.readFileSync(CACHE_FILE, "utf8").trim();
+    if (!raw) return {};
+
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" ? parsed : {};
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
   } catch {
     return {};
   }
@@ -79,38 +102,64 @@ function saveCacheFile(obj) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
     }
     const now = Date.now();
-    const freshEntries = Object.entries(obj)
-      .filter(([, v]) => v && typeof v.expiresAt === "number" && v.expiresAt > now)
+    const inputEntries = obj && typeof obj === "object" ? Object.entries(obj) : [];
+    const freshEntries = inputEntries
+      .filter(([, v]) => v && typeof v === "object" && (typeof v.expiresAt !== "number" || v.expiresAt > now))
       .sort((a, b) => (b[1].fetchedAt || 0) - (a[1].fetchedAt || 0))
       .slice(0, MAX_ENTRIES);
     const trimmed = Object.fromEntries(freshEntries);
-    const tmp = `${CACHE_FILE}.tmp`;
+    const tmp = `${CACHE_FILE}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(trimmed, null, 2), "utf8");
     fs.renameSync(tmp, CACHE_FILE);
   } catch {}
 }
 
 export function lookupFactCache(query) {
+  if (typeof query !== "string") return null;
   const key = normalizeFactKey(query);
-  if (!key || key.split(" ").length < 2) return null;
+  if (!key || key.indexOf(" ") === -1) return null;
+
   const cache = loadCacheFile();
   const entry = cache[key];
-  if (!entry || !entry.speech) return null;
+  if (!entry || typeof entry.speech !== "string") return null;
+
   if (typeof entry.expiresAt === "number" && entry.expiresAt <= Date.now()) {
     delete cache[key];
-    saveCacheFile(cache);
+    queueMicrotask(() => saveCacheFile(cache));
     return null;
   }
+
   return { key, ...entry };
 }
 
 export function saveFactCache(query, speech, searchQuery = "") {
-  const key = normalizeFactKey(query);
-  if (!key || key.split(" ").length < 2 || !speech) return null;
+  const rawKey = normalizeFactKey(query);
+  const key = typeof rawKey === "string" ? rawKey.trim() : String(rawKey || "").trim();
+  if (!key || key.split(/\s+/).length < 2 || !speech) return null;
+
   const now = Date.now();
   const ttlMs = classifyFactTtlMs(query);
-  const cache = loadCacheFile();
-  cache[key] = {
+  const cache = loadCacheFile() || {};
+
+  // Clean expired entries to avoid unchecked storage growth
+  for (const k in cache) {
+    if (Object.prototype.hasOwnProperty.call(cache, k)) {
+      if (cache[k] && cache[k].expiresAt && cache[k].expiresAt <= now) {
+        delete cache[k];
+      }
+    }
+  }
+
+  // Cap total cached entries to protect device memory/disk bounds
+  const MAX_CACHE_ENTRIES = 200;
+  const keys = Object.keys(cache);
+  if (keys.length >= MAX_CACHE_ENTRIES) {
+    keys.sort((a, b) => (cache[a].fetchedAt || 0) - (cache[b].fetchedAt || 0));
+    const toRemove = keys.slice(0, (keys.length - MAX_CACHE_ENTRIES) + 1);
+    toRemove.forEach((k) => delete cache[k]);
+  }
+
+  const entry = {
     query: String(query || "").trim(),
     searchQuery: String(searchQuery || "").trim(),
     speech: String(speech).trim(),
@@ -118,8 +167,10 @@ export function saveFactCache(query, speech, searchQuery = "") {
     expiresAt: now + ttlMs,
     ttlMs,
   };
+
+  cache[key] = entry;
   saveCacheFile(cache);
-  return cache[key];
+  return entry;
 }
 
 export function clearFactCache() {

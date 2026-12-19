@@ -17,25 +17,30 @@ export function cToF(c) {
 }
 
 export function resolveRoutineId(input) {
-  if (!input) return null;
-  const norm = String(input).toLowerCase().trim().replace(/[_-]/g, " ");
-  if (norm.includes("morning") || norm.includes("warm up") || norm.includes("warmup") || norm.includes("wake")) {
-    return "morning_warmup";
+  if (input === null || input === undefined) return null;
+
+  const strInput = String(input).trim();
+  const norm = strInput.toLowerCase().replace(/[_-]/g, " ");
+
+  const rules = [
+    { id: "morning_warmup", patterns: ["morning", "warm up", "warmup", "wake"] },
+    { id: "home_comfort", patterns: ["comfort", "home mode", "normal"] },
+    { id: "movie_night", patterns: ["movie", "cinema"] },
+    { id: "sleep", patterns: ["sleep", "goodnight", "good night", "bedtime", "night"] },
+    { id: "away_eco", patterns: ["away", "leave", "leaving", "eco"] },
+  ];
+
+  for (const { id, patterns } of rules) {
+    if (patterns.some((pattern) => norm.includes(pattern))) {
+      return id;
+    }
   }
-  if (norm.includes("comfort") || norm.includes("home mode") || norm.includes("normal")) {
-    return "home_comfort";
-  }
-  if (norm.includes("movie") || norm.includes("cinema")) {
-    return "movie_night";
-  }
-  if (norm.includes("sleep") || norm.includes("goodnight") || norm.includes("good night") || norm.includes("bedtime") || norm.includes("night")) {
-    return "sleep";
-  }
-  if (norm.includes("away") || norm.includes("leave") || norm.includes("leaving") || norm.includes("eco")) {
-    return "away_eco";
-  }
-  return store.get().climateRoutines.find((r) => r.id === input)?.id || null;
+
+  const routines = typeof store !== "undefined" ? store.get?.()?.climateRoutines : null;
+  return routines?.find((r) => r.id === strInput || r.id === input)?.id || null;
 }
+
+let refreshPromise = null;
 
 async function ensureAccessToken() {
   const oauth = store.get().nestOAuth;
@@ -46,25 +51,40 @@ async function ensureAccessToken() {
   if (!oauth.refreshToken || !oauth.clientId || !oauth.clientSecret) {
     return oauth.accessToken || null;
   }
-  try {
-    const params = new URLSearchParams({
-      client_id: oauth.clientId,
-      client_secret: oauth.clientSecret,
-      refresh_token: oauth.refreshToken,
-      grant_type: "refresh_token",
-    });
-    const resp = await socket.createSocket(
-      // Socket configuration options
-    );
-    if (!resp.ok) return null;
-    const json = await resp.json();
-    oauth.accessToken = json.access_token || oauth.accessToken;
-    oauth.expiresAtMs = Date.now() + (Number(json.expires_in) || 3600) * 1000;
-    store.save();
-    return oauth.accessToken;
-  } catch {
-    return null;
+
+  if (refreshPromise) {
+    return refreshPromise;
   }
+
+  refreshPromise = (async () => {
+    try {
+      const params = new URLSearchParams({
+        client_id: oauth.clientId,
+        client_secret: oauth.clientSecret,
+        refresh_token: oauth.refreshToken,
+        grant_type: "refresh_token",
+      });
+
+      const resp = await fetch("https://www.googleapis.com/oauth2/v4/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: params.toString(),
+      });
+
+      if (!resp.ok) return null;
+      const json = await resp.json();
+      oauth.accessToken = json.access_token || oauth.accessToken;
+      oauth.expiresAtMs = Date.now() + (Number(json.expires_in) || 3600) * 1000;
+      store.save();
+      return oauth.accessToken;
+    } catch {
+      return null;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+
+  return refreshPromise;
 }
 
 async function sendSdmCommand(command, params) {

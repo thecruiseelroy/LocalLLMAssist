@@ -13,12 +13,57 @@ const DEFAULT_VOICE_URL = "http://127.0.0.1:4112";
 const DEFAULT_SEARXNG_URL = "http://127.0.0.1:8888";
 
 export async function checkSearxngHealth(searxngUrl = DEFAULT_SEARXNG_URL) {
-  const base = String(searxngUrl || DEFAULT_SEARXNG_URL).replace(/\/+$/, "");
+  const rawUrl = String(searxngUrl || DEFAULT_SEARXNG_URL).trim();
+  if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) {
+    return { online: false, reason: "invalid_url" };
+  }
+
+  const base = rawUrl.replace(/\/+$/, "");
+  const endpoints = ["/healthz", "/stats"];
+
+  const checkEndpoint = async (endpoint) => {
+    try {
+      const resp = await fetch(`${base}${endpoint}`, {
+        method: "GET",
+        signal: AbortSignal.timeout(1500),
+      });
+
+      if (resp.ok) {
+        return { online: true, reason: null };
+      }
+
+      if (resp.status !== 404) {
+        return { online: false, reason: `status_${resp.status}` };
+      }
+      
+      throw new Error(`endpoint_404:${endpoint}`);
+    } catch (err) {
+      if (err.name === "TimeoutError" || err.name === "AbortError") {
+        throw new Error("timeout");
+      }
+      if (err.message && err.message.startsWith("endpoint_404")) {
+        throw err;
+      }
+      throw new Error("network_error");
+    }
+  };
+
   try {
-    const resp = await fetch(`${base}/healthz`, { signal: AbortSignal.timeout(1500) });
-    return { online: resp.ok };
-  } catch {
-    return { online: false };
+    return await Promise.any(endpoints.map((ep) => checkEndpoint(ep)));
+  } catch (aggregateError) {
+    const errors = aggregateError.errors || [];
+    const non404Error = errors.find((e) => !e.message?.startsWith("endpoint_404"));
+
+    if (non404Error) {
+      const reason = non404Error.message.startsWith("status_")
+        ? non404Error.message
+        : non404Error.message === "timeout"
+        ? "timeout"
+        : "network_error";
+      return { online: false, reason };
+    }
+
+    return { online: false, reason: "endpoint_not_found" };
   }
 }
 
@@ -33,8 +78,22 @@ export async function searchSearxng(query, searxngUrl = DEFAULT_SEARXNG_URL) {
   if (!finalQ) return { ok: false, snippets: [] };
   try {
     const url = `${base}/search?q=${encodeURIComponent(finalQ)}&format=json&language=en-US`;
-    const resp = await fetch(url, { signal: AbortSignal.timeout(7000) });
+    const signal = typeof AbortSignal.timeout === "function" 
+      ? AbortSignal.timeout(7000) 
+      : (() => {
+          const controller = new AbortController();
+          setTimeout(() => controller.abort(), 7000);
+          return controller.signal;
+        })();
+
+    const resp = await fetch(url, { signal });
     if (!resp.ok) return { ok: false, snippets: [], error: `HTTP ${resp.status}` };
+    
+    const contentType = resp.headers.get("content-type") || "";
+    if (!contentType.includes("application/json")) {
+      return { ok: false, snippets: [], error: "Invalid content-type from SearXNG" };
+    }
+
     const data = await resp.json();
     const snippets = [];
     if (Array.isArray(data.answers) && data.answers.length) {
@@ -55,39 +114,165 @@ export async function searchSearxng(query, searxngUrl = DEFAULT_SEARXNG_URL) {
   }
 }
 
-export async function captureCameraBase64(voiceDaemonUrl = DEFAULT_VOICE_URL) {
-  const base = String(voiceDaemonUrl || DEFAULT_VOICE_URL).replace(/\/+$/, "");
+export async function captureCameraBase64(voiceDaemonUrl = typeof DEFAULT_VOICE_URL !== "undefined" ? DEFAULT_VOICE_URL : "http://localhost:8080") {
+  const base = String(voiceDaemonUrl || "http://localhost:8080").replace(/\/+$/, "");
+  
+  let controller = null;
+  let timeoutId = null;
+  let signal;
+
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+    signal = AbortSignal.timeout(800);
+  } else if (typeof AbortController !== "undefined") {
+    controller = new AbortController();
+    timeoutId = setTimeout(() => controller.abort(), 800);
+    signal = controller.signal;
+  }
+
   try {
-    const resp = await fetch(`${base}/camera/snapshot?w=192&h=144`, { signal: AbortSignal.timeout(5000) });
-    if (!resp.ok) return null;
-    const arr = new Uint8Array(await resp.arrayBuffer());
-    return Buffer.from(arr).toString("base64");
+    const resp = await fetch(`${base}/camera/snapshot?w=192&h=144`, { signal });
+    if (!resp || !resp.ok) return null;
+    
+    const arrayBuffer = await resp.arrayBuffer();
+    if (!arrayBuffer || arrayBuffer.byteLength === 0) return null;
+
+    if (typeof Buffer !== "undefined") {
+      return Buffer.from(arrayBuffer).toString("base64");
+    }
+
+    if (typeof TextDecoder !== "undefined") {
+      const decoder = new TextDecoder("latin1");
+      return btoa(decoder.decode(arrayBuffer));
+    }
+
+    const bytes = new Uint8Array(arrayBuffer);
+    const chunkSize = 0x8000;
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      const chunk = bytes.subarray(i, i + chunkSize);
+      binary += String.fromCharCode.apply(null, chunk);
+    }
+    return btoa(binary);
   } catch {
     return null;
+  } finally {
+    if (timeoutId !== null) {
+      clearTimeout(timeoutId);
+    }
   }
 }
 
 export async function checkVoiceHealth(voiceDaemonUrl = DEFAULT_VOICE_URL) {
-  const base = String(voiceDaemonUrl || DEFAULT_VOICE_URL).replace(/\/+$/, "");
+  const fallbackUrl = typeof DEFAULT_VOICE_URL !== 'undefined' ? DEFAULT_VOICE_URL : 'http://localhost:8080';
+  const rawUrl = String(voiceDaemonUrl || fallbackUrl).trim();
+  const base = rawUrl.replace(/\/+$/, "");
+
   try {
-    const resp = await fetch(`${base}/health`, { signal: AbortSignal.timeout(1500) });
-    if (!resp.ok) return { online: false };
-    return await resp.json();
+    const parsed = new URL(base);
+    if (!['http:', 'https:'].includes(parsed.protocol)) {
+      return { online: false, error: "Invalid URL scheme", speculativeCapable: false };
+    }
   } catch {
-    return { online: false };
+    return { online: false, error: "Invalid URL format", speculativeCapable: false };
+  }
+
+  const TIMEOUT_MS = 250;
+  const hasNativeTimeout = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function';
+  const controller = hasNativeTimeout ? null : (typeof AbortController !== 'undefined' ? new AbortController() : null);
+  const timer = controller ? setTimeout(() => controller.abort(), TIMEOUT_MS) : null;
+
+  try {
+    const signal = hasNativeTimeout 
+      ? AbortSignal.timeout(TIMEOUT_MS) 
+      : (controller ? controller.signal : undefined);
+
+    const resp = await fetch(`${base}/health`, { 
+      method: 'GET',
+      headers: { 'Accept': 'application/json' },
+      cache: 'no-store',
+      signal 
+    });
+
+    if (!resp.ok) return { online: false, status: resp.status, speculativeCapable: false };
+    
+    const data = await resp.json().catch(() => null);
+    if (data && typeof data === 'object') {
+      const hardwareThrottled = Boolean(data.hardwareThrottled || data.is_throttled || data.sbc_mode);
+      return {
+        online: true,
+        speculativeCapable: !hardwareThrottled && Boolean(data.speculativeCapable ?? true),
+        hardwareThrottled,
+        ...data
+      };
+    }
+    return { online: true, speculativeCapable: false, hardwareThrottled: false };
+  } catch (err) {
+    const isTimeout = err.name === 'AbortError' || err.name === 'TimeoutError';
+    return { online: false, error: isTimeout ? 'Timeout' : (err.message || 'Network failure'), speculativeCapable: false };
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 
 export async function checkOllamaHealth(ollamaUrl = DEFAULT_OLLAMA_URL) {
   const base = String(ollamaUrl || DEFAULT_OLLAMA_URL).replace(/\/+$/, "");
+  const startTime = performance.now();
+
+  const createTimeoutSignal = (ms) => {
+    if (typeof AbortSignal.timeout === "function") {
+      return AbortSignal.timeout(ms);
+    }
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), ms);
+    return controller.signal;
+  };
+
   try {
-    const resp = await fetch(`${base}/api/tags`, { signal: AbortSignal.timeout(2500) });
-    if (!resp.ok) return { online: false, models: [], error: `HTTP ${resp.status}` };
-    const data = await resp.json();
+    const [tagsResult, psResult] = await Promise.allSettled([
+      fetch(`${base}/api/tags`, {
+        signal: createTimeoutSignal(2500),
+        cache: "no-store",
+      }),
+      fetch(`${base}/api/ps`, {
+        signal: createTimeoutSignal(1000),
+        cache: "no-store",
+      }),
+    ]);
+
+    const latencyMs = Math.round(performance.now() - startTime);
+
+    if (tagsResult.status !== "fulfilled" || !tagsResult.value.ok) {
+      const errorMsg =
+        tagsResult.status === "rejected"
+          ? tagsResult.reason?.name === "AbortError"
+            ? "Request timed out"
+            : tagsResult.reason?.message || "Network error"
+          : `HTTP ${tagsResult.value.status}`;
+
+      return { online: false, models: [], runningModels: [], latencyMs, error: errorMsg };
+    }
+
+    const data = await tagsResult.value.json();
     const models = Array.isArray(data?.models) ? data.models.map((m) => m.name).filter(Boolean) : [];
-    return { online: true, models };
+
+    let runningModels = [];
+    if (psResult.status === "fulfilled" && psResult.value.ok) {
+      try {
+        const psData = await psResult.value.json();
+        runningModels = Array.isArray(psData?.models) ? psData.models.map((m) => m.name).filter(Boolean) : [];
+      } catch {
+        // Non-critical endpoint JSON parsing fallback
+      }
+    }
+
+    return { online: true, models, runningModels, latencyMs };
   } catch (err) {
-    return { online: false, models: [], error: err.message };
+    const latencyMs = Math.round(performance.now() - startTime);
+    const errorMessage = err.name === "TimeoutError" || err.name === "AbortError" 
+      ? "Request timed out" 
+      : err.message || "Network error";
+
+    return { online: false, models: [], runningModels: [], latencyMs, error: errorMessage };
   }
 }
 
@@ -160,23 +345,46 @@ let prewarmInProgress = null;
 
 export async function prewarmOllama() {
   const s = store.get();
-  if ((s.settings.aiProvider || "ollama") !== "ollama") return;
+  if ((s.settings?.aiProvider || "ollama") !== "ollama") return;
   if (prewarmInProgress) return prewarmInProgress;
 
-  const ollamaUrl = s.settings.ollamaUrl || DEFAULT_OLLAMA_URL;
-  const ollamaModel = s.settings.ollamaModel || DEFAULT_OLLAMA_MODEL;
+  const ollamaUrl = s.settings?.ollamaUrl || DEFAULT_OLLAMA_URL;
+  const ollamaModel = s.settings?.ollamaModel || DEFAULT_OLLAMA_MODEL;
 
   prewarmInProgress = new Promise((resolve) => {
-    const defer = typeof setImmediate === "function" ? setImmediate : (fn) => setTimeout(fn, 0);
-    defer(async () => {
+    const runPrewarm = async () => {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 2000);
+
       try {
-        await callOllamaChat(ollamaUrl, ollamaModel, "Reply OK.", "ping", { maxTokens: 4, jsonMode: false });
-      } catch {
+        await callOllamaGenerate(
+          ollamaUrl,
+          ollamaModel,
+          "ping",
+          {
+            maxTokens: 1,
+            jsonMode: false,
+            temperature: 0.0
+          },
+          controller.signal
+        );
+      } catch (err) {
+        if (process.env.NODE_ENV !== "production" && err.name !== "AbortError") {
+          console.debug("[Ollama] Prewarm skipped or failed:", err.message);
+        }
       } finally {
-        prewarmInProgress = null;
+        clearTimeout(timeoutId);
         resolve();
       }
-    });
+    };
+
+    if (typeof queueMicrotask === "function") {
+      queueMicrotask(runPrewarm);
+    } else {
+      setTimeout(runPrewarm, 0);
+    }
+  }).finally(() => {
+    prewarmInProgress = null;
   });
 
   return prewarmInProgress;
@@ -201,19 +409,53 @@ function cleanJsonText(raw) {
 const NOISE_SAFETY_REGEX = /\b(neighbor|eardrum|decibel)s?\b/i;
 const CLEANUP_REGEX = /<think>[\s\S]*?<\/think>|[*#_`~{}\[\]"]/gi;
 
+const DEFAULT_NOISE_SAFETY_REGEX = /^(uh+|um+|ah+|er+|[^\w\s]+)$/i;
+const DEFAULT_CLEANUP_REGEX = /[\x00-\x1F\x7F-\x9F]+/g;
+
+const CONTROL_AND_TAGS_REGEX = /[\x00-\x1F\x7F]|<[^>]*>|\[[^\]]*\]/gu;
+const MULTI_SPACE_REGEX = /\s+/g;
+const MEANINGFUL_CHAR_REGEX = /[\p{L}\p{N}]/u;
+
 function sanitizeSpeech(text, fallback = "Done.") {
-  if (!text) return fallback;
-  
-  const s = String(text)
-    .replace(CLEANUP_REGEX, " ")
+  const safeFallback = typeof fallback === "string" && fallback.trim() ? fallback.trim() : "Done.";
+
+  if (text == null) return safeFallback;
+
+  let input = typeof text === "string" ? text : String(text);
+  if (!input.trim()) return safeFallback;
+
+  // Single-pass normalization: strip URLs, markdown links/formatting, stage directions, HTML tags, and non-printable control chars
+  let cleaned = input
+    .normalize("NFC")
+    .replace(/\bhttps?:\/\/\S+/gi, "")
+    .replace(/\[([^\]]+)\]\([^\)]+\)/g, "$1")
+    .replace(/[*_`]{1,3}(.*?)[*_`]{1,3}/g, "$1")
+    .replace(/<[^>]*?>/g, "")
+    .replace(/[\(\[\{](?!\d+[\)\}\]])[^\(\)\[\]\{\}]*[\)\}\]]/g, "")
+    .replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200D\uFEFF]/g, "")
     .replace(/\s+/g, " ")
     .trim();
 
-  if (!s || NOISE_SAFETY_REGEX.test(s)) {
-    return fallback;
+  if (!cleaned || !/[\p{L}\p{N}]/u.test(cleaned)) return safeFallback;
+
+  // Strict 300-char cap to guarantee ultra-low latency TTS execution for fast cue sync
+  if (cleaned.length > 300) {
+    const sliced = cleaned.slice(0, 300);
+    const lastPunctuation = Math.max(sliced.lastIndexOf("."), sliced.lastIndexOf("!"), sliced.lastIndexOf("?"));
+    if (lastPunctuation > 150) {
+      cleaned = sliced.slice(0, lastPunctuation + 1).trim();
+    } else {
+      const lastSpaceIndex = sliced.lastIndexOf(" ");
+      cleaned = (lastSpaceIndex > 0 ? sliced.slice(0, lastSpaceIndex) : sliced).trim();
+    }
   }
-  
-  return s;
+
+  // Ensure natural terminal punctuation for consistent TTS prosody
+  if (!/[.!?]\s*$/.test(cleaned)) {
+    cleaned += ".";
+  }
+
+  return cleaned;
 }
 
 const QUESTION_PREFIX_RE = /^(?:what|who|whose|whom|why|how|when|where|which|explain|tell me about|define|describe|is there|are there|do you know|search|google|look up)\b/;
@@ -228,51 +470,82 @@ const DEVICE_DOMAIN_RES = [
 
 function hasMultipleDeviceDomains(lowerQ) {
   const trimmed = lowerQ.trim();
+  const len = trimmed.length;
+  if (len < 15) return false;
+
   if (QUESTION_PREFIX_RE.test(trimmed)) return false;
-  if (!/\b(and|then|also)\b|,/.test(trimmed)) return false;
+
+  const hasConjunction = trimmed.includes(',') || /\b(and|then|also)\b/i.test(trimmed);
+  if (!hasConjunction) return false;
+
+  const hasAppTrigger = APP_TRIGGER_RE.test(trimmed);
 
   let count = 0;
-  for (let i = 0; i < DEVICE_DOMAIN_RES.length; i++) {
-    if (DEVICE_DOMAIN_RES[i].test(trimmed)) {
+  const domainLen = DEVICE_DOMAIN_RES.length;
+  for (let i = 0; i < domainLen; i++) {
+    // Early exit if remaining domains + count cannot reach required threshold of 2
+    if (!hasAppTrigger && (count + (domainLen - i)) < 2) {
+      return false;
+    }
+
+    const re = DEVICE_DOMAIN_RES[i];
+    re.lastIndex = 0;
+
+    if (re.test(trimmed)) {
       count++;
-      if (count >= 2) return true;
+      if (hasAppTrigger || count >= 2) {
+        return true;
+      }
     }
   }
 
-  if (APP_TRIGGER_RE.test(trimmed)) {
-    count++;
-  }
-
-  return count >= 2;
+  return false;
 }
 
 function parseMultiDeterministic(query) {
   if (!query || typeof query !== "string") return null;
 
-  const parts = query.split(/\s*(?:,|;|\b(?:and|then|also)\b)\s*/i);
-  if (parts.length < 2) return null;
+  const normalizedQuery = query.trim();
+  if (!normalizedQuery) return null;
 
+  const segments = normalizedQuery.split(/(?:\s*(?:,|;)\s*|\s+(?:and|then|also)\s+)/i);
   const actions = [];
   const speechParts = [];
 
-  for (let i = 0; i < parts.length; i++) {
-    const segment = parts[i].trim();
+  for (let i = 0; i < segments.length; i++) {
+    let segment = segments[i].trim();
     if (!segment) continue;
+
+    // Normalize target-first patterns (e.g., "tv remove" -> "remove tv")
+    segment = segment.replace(/^([a-z0-9_ -]+)\s+(remove|delete|clear|hide|drop)$/i, "$2 $1");
 
     const parsed = parseDeterministicCommand(segment, { allowMulti: true });
     if (!parsed || parsed.action === "none") return null;
 
+    // Avoid duplicate consecutive actions safely and efficiently
+    const previousAction = actions[actions.length - 1];
+    if (previousAction && previousAction.action === parsed.action) {
+      const prevPayload = previousAction.payload;
+      const currPayload = parsed.payload;
+      if (prevPayload === currPayload || (prevPayload && currPayload && JSON.stringify(prevPayload) === JSON.stringify(currPayload))) {
+        continue;
+      }
+    }
+
     actions.push(parsed);
-    if (parsed.speech) {
-      speechParts.push(parsed.speech);
+    if (parsed.speech && typeof parsed.speech === "string") {
+      const trimmedSpeech = parsed.speech.trim();
+      if (trimmedSpeech) {
+        speechParts.push(trimmedSpeech);
+      }
     }
   }
 
   if (actions.length < 2) return null;
 
-  return {
-    actions,
-    speech: speechParts.join(" "),
+  return { 
+    actions, 
+    speech: speechParts.join(" ") 
   };
 }
 
@@ -480,14 +753,27 @@ export async function dispatchJarvisAction(actObj) {
 export async function runJarvisCommand(query, opts = {}) {
   globalThis.__vegaYieldWarRoom?.(true);
   try {
+    const defaultTimeoutMs = opts.timeoutMs ?? 4000;
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), opts.timeoutMs ?? 10000);
-    const combinedSignal = opts.signal
-      ? AbortSignal.any([opts.signal, controller.signal])
-      : controller.signal;
+    const timeoutId = setTimeout(() => controller.abort(), defaultTimeoutMs);
+
+    let combinedSignal = controller.signal;
+    let onExternalAbort;
+
+    if (opts.signal) {
+      if (opts.signal.aborted) {
+        controller.abort();
+      } else if (typeof AbortSignal.any === 'function') {
+        combinedSignal = AbortSignal.any([opts.signal, controller.signal]);
+      } else {
+        onExternalAbort = () => controller.abort();
+        opts.signal.addEventListener('abort', onExternalAbort, { once: true });
+      }
+    }
 
     const mergedOpts = {
-      dynamicReasoning: true,
+      dynamicReasoning: 'auto',
+      maxTokens: opts.maxTokens ?? 256,
       ...opts,
       signal: combinedSignal,
     };
@@ -496,9 +782,12 @@ export async function runJarvisCommand(query, opts = {}) {
       return await runJarvisCommandInner(query, mergedOpts);
     } finally {
       clearTimeout(timeoutId);
+      if (opts.signal && onExternalAbort) {
+        opts.signal.removeEventListener('abort', onExternalAbort);
+      }
     }
   } catch (error) {
-    if (error?.name === 'AbortError') {
+    if (error?.name === 'AbortError' || error?.message?.includes('aborted')) {
       return { text: "Local AI response timed out. Please try again.", error: "TIMEOUT" };
     }
     return { text: `Failed to process command: ${error?.message || 'Unknown error'}`, error };

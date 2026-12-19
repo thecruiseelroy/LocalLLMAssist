@@ -244,46 +244,81 @@ function renderTopBar() {
 
 function renderJarvisFeed() {
   const feed = document.getElementById("jarvisFeed");
+  if (!feed) return;
+
   const logs = state.data?.jarvisLog || [];
-  feed.innerHTML = "";
-  for (const item of logs.slice(-8)) {
+  const recentLogs = logs.slice(-8);
+  const fragment = document.createDocumentFragment();
+
+  for (const item of recentLogs) {
     const div = document.createElement("div");
     div.className = `msg ${item.role === "user" ? "user" : "jarvis"}`;
-    div.innerHTML = `<div>${escapeHtml(item.text)}</div>${
-      item.action ? `<div class="msg-meta">${escapeHtml(item.action)}</div>` : ""
-    }`;
-    feed.appendChild(div);
+    
+    const textNode = document.createElement("div");
+    textNode.textContent = item.text || "";
+    div.appendChild(textNode);
+
+    if (item.action) {
+      const metaNode = document.createElement("div");
+      metaNode.className = "msg-meta";
+      metaNode.textContent = item.action;
+      div.appendChild(metaNode);
+    }
+
+    fragment.appendChild(div);
   }
-  feed.scrollTop = feed.scrollHeight;
+
+  feed.replaceChildren(fragment);
+  feed.scrollTo({ top: feed.scrollHeight, behavior: "smooth" });
 }
 
 function renderLights() {
   const d = state.data;
   if (!d) return;
+
   const grid = document.getElementById("lightingModesGrid");
-  grid.innerHTML = "";
-  for (const m of d.lightingModes || []) {
-    const btn = document.createElement("button");
-    btn.className = "mode-tile";
-    btn.innerHTML = `<span class="mode-dot" style="background:${m.badgeColorHex}"></span><span class="mode-name">${escapeHtml(
-      m.displayName
-    )}</span>`;
-    btn.onclick = async () => {
-      await api("/api/lights/control", "POST", { target: state.selectedRoom, mode: m.id });
-      await refreshState();
-    };
-    grid.appendChild(btn);
+  if (grid) {
+    grid.innerHTML = "";
+    const modeFragment = document.createDocumentFragment();
+
+    for (const m of d.lightingModes || []) {
+      const isActive = state.currentMode === m.id;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `mode-tile ${isActive ? "active" : ""}`;
+      btn.setAttribute("aria-pressed", isActive ? "true" : "false");
+      btn.innerHTML = `<span class="mode-dot" style="background:${m.badgeColorHex}"></span><span class="mode-name">${escapeHtml(
+        m.displayName
+      )}</span>`;
+
+      btn.addEventListener("click", async () => {
+        try {
+          await api("/api/lights/control", "POST", { target: state.selectedRoom, mode: m.id });
+          await refreshState();
+        } catch (err) {
+          console.error("Failed to set lighting mode:", err);
+        }
+      });
+
+      modeFragment.appendChild(btn);
+    }
+    grid.appendChild(modeFragment);
   }
 
   const strip = document.getElementById("bulbsStrip");
-  strip.innerHTML = "";
-  for (const b of d.lights || []) {
-    const chip = document.createElement("div");
-    chip.className = `bulb-chip ${b.on ? "on" : ""}`;
-    chip.innerHTML = `<span>${escapeHtml(b.name)}</span><span style="color:${b.on ? "var(--green)" : "var(--muted)"}">${
-      b.on ? `${b.brightness}%` : "OFF"
-    }</span>`;
-    strip.appendChild(chip);
+  if (strip) {
+    strip.innerHTML = "";
+    const stripFragment = document.createDocumentFragment();
+
+    for (const b of d.lights || []) {
+      const chip = document.createElement("div");
+      chip.className = `bulb-chip ${b.on ? "on" : ""}`;
+      chip.innerHTML = `<span>${escapeHtml(b.name)}</span><span style="color:${b.on ? "var(--green)" : "var(--muted)"}">${
+        b.on ? `${b.brightness}%` : "OFF"
+      }</span>`;
+      stripFragment.appendChild(chip);
+    }
+    strip.appendChild(stripFragment);
   }
 }
 

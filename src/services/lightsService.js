@@ -107,28 +107,31 @@ const COLOR_MAP = {
 
 export function resolveMode(input) {
   if (!input) return null;
+  const modes = typeof LIGHTING_MODES !== "undefined" ? LIGHTING_MODES : [];
   const norm = String(input).toLowerCase().trim().replace(/[_-]/g, " ");
-  if (norm.includes("early morning") || norm.includes("early am") || norm.includes("sunrise") || norm.includes("morning")) {
-    return LIGHTING_MODES[0];
+
+  if (/early (morning|am)|sunrise|morning/.test(norm)) {
+    return modes[0] || null;
   }
-  if (norm.includes("full bright") || norm.includes("100%") || norm.includes("100 percent") || norm.includes("max bright") || norm === "bright" || norm === "full") {
-    return LIGHTING_MODES[1];
+  if (/full bright|100%|100 percent|max bright|^bright$|^full$/.test(norm)) {
+    return modes[1] || null;
   }
-  if (norm.includes("mood") || norm.includes("cozy") || norm.includes("chill") || norm.includes("ambient") || norm.includes("romantic")) {
-    return LIGHTING_MODES[2];
+  if (/mood|cozy|chill|ambient|romantic/.test(norm)) {
+    return modes[2] || null;
   }
-  if (norm.includes("movie") || norm.includes("cinema") || norm.includes("theater") || norm.includes("theatre")) {
-    return LIGHTING_MODES[3];
+  if (/movie|cinema|theater|theatre/.test(norm)) {
+    return modes[3] || null;
   }
-  if (norm.includes("cyber") || norm.includes("jarvis") || norm.includes("stark")) {
-    return LIGHTING_MODES[4];
+  if (/cyber|jarvis|stark|arc reactor/.test(norm)) {
+    return modes[4] || null;
   }
-  if (norm.includes("nightlight") || norm.includes("night light") || norm.includes("night mode") || norm.includes("bedtime")) {
-    return LIGHTING_MODES[7];
+  if (/nightlight|night light|night mode|bedtime/.test(norm)) {
+    return modes[7] || null;
   }
-  if (norm === "warm white" || norm === "warm mode") return LIGHTING_MODES[5];
-  if (norm === "daylight" || norm === "daylight mode" || norm === "focus") return LIGHTING_MODES[6];
-  return LIGHTING_MODES.find((m) => m.id === input || m.displayName.toLowerCase() === norm) || null;
+  if (norm === "warm white" || norm === "warm mode") return modes[5] || null;
+  if (norm === "daylight" || norm === "daylight mode" || norm === "focus") return modes[6] || null;
+
+  return modes.find((m) => m && (m.id === input || (m.displayName && String(m.displayName).toLowerCase() === norm))) || null;
 }
 
 export function resolveColorOrMode(input) {
@@ -274,13 +277,8 @@ export async function scanLanLights(timeoutMs = 2000) {
 }
 
 function rgbToHex(r, g, b) {
-  return (
-    "#" +
-    [r, g, b]
-      .map((n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0"))
-      .join("")
-      .toUpperCase()
-  );
+  const clamp = (n) => Math.max(0, Math.min(255, Math.round(n) | 0));
+  return "#" + ((1 << 24) + (clamp(r) << 16) + (clamp(g) << 8) + clamp(b)).toString(16).slice(1).toUpperCase();
 }
 
 export async function controlLights({ target = "all", power, brightness, color, colorTemp, mode }) {
