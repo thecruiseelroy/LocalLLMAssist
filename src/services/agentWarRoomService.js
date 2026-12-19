@@ -433,11 +433,17 @@ export function checkPiResourceGovernor() {
   return { availableMb, cpuTempC, minAvailableMb: MIN_AVAILABLE_MB, maxCpuTempC: MAX_CPU_TEMP_C, throttled, reason };
 }
 
+let lastAutoReloadAt = 0;
+
 function scheduleSafeAutoReload(targetFile, commitHash = "HEAD") {
   if (process.env.NODE_ENV === "test" || process.platform !== "linux") return false;
-  if (!String(targetFile || "").startsWith("src/")) return false;
+  // src/features/*.js hot-loads dynamically via featureRegistryService with ZERO server restart!
+  if (!String(targetFile || "").startsWith("src/") || String(targetFile || "").startsWith("src/features/")) return false;
+  // Never restart jarvis-hub more than once every 5 minutes so voice polling is never interrupted
+  if (Date.now() - lastAutoReloadAt < 5 * 60 * 1000) return false;
   const scriptPath = path.join(ROOT_DIR, "scripts", "safe-reload.sh");
   if (!fs.existsSync(scriptPath)) return false;
+  lastAutoReloadAt = Date.now();
   setTimeout(() => {
     try {
       const child = spawn("/bin/bash", [scriptPath, String(commitHash || "HEAD")], {
@@ -1909,9 +1915,9 @@ export function startLiveWarRoomLoop() {
         await runAgentWarRoomCycle("live-auto");
       }
     } catch {}
-    liveLoopTimer = setTimeout(runNext, 3000);
+    liveLoopTimer = setTimeout(runNext, 45000);
     liveLoopTimer.unref?.();
   };
-  liveLoopTimer = setTimeout(runNext, 2500);
+  liveLoopTimer = setTimeout(runNext, 8000);
   liveLoopTimer.unref?.();
 }

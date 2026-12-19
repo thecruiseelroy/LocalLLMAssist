@@ -37,7 +37,7 @@ PIPER_MODEL_PATH = os.environ.get(
 SAMPLE_RATE = 16000
 VAD_WINDOW = 512  # 32ms @ 16kHz (native Silero VAD v5 frame size)
 VAD_BYTES = VAD_WINDOW * 2
-WAKE_PATTERN = re.compile(r"\b(vega|vegas|veyga|vaga|bmo|jarvis)\b", re.IGNORECASE)
+WAKE_PATTERN = re.compile(r"\b(vega|vegas|veyga|vaga|fega|bega|mega|viga|bmo|jarvis)\b", re.IGNORECASE)
 
 cam_lock = threading.Lock()
 stt_lock = threading.Lock()
@@ -300,6 +300,15 @@ def persistent_mic_loop():
         vstate.mic_restart.clear()
         cur_mic = vstate.mic_device
         try:
+            # Enforce safe 55% ALSA mic gain on every stream open so reboots never reset to 100% clipping
+            m_card = re.search(r"plughw:(\d+),", cur_mic)
+            if m_card:
+                subprocess.run(
+                    ["amixer", "-c", m_card.group(1), "sset", "Mic", f"{vstate.mic_gain_pct}%"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=3,
+                )
             cmd = [
                 "arecord",
                 "-D",
@@ -380,8 +389,10 @@ def persistent_mic_loop():
                         if cleaned:
                             vstate.pending_commands.put(cleaned)
                         else:
+                            # Respond immediately when Sean says "Vega" by itself instead of staying silent!
+                            vstate.pending_commands.put("hey vega")
                             awaiting_followup = True
-                            followup_deadline = time.time() + 3.5
+                            followup_deadline = time.time() + 4.5
                     vstate.wake_state = "listening" if vstate.wake_enabled else "idle"
 
                 if awaiting_followup and time.time() > followup_deadline:
