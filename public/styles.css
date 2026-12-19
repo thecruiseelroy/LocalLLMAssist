@@ -1893,35 +1893,44 @@ html, body {
 
 .tv-switcher {
   display: flex;
-  gap: 6px;
+  gap: 4px;
   align-items: center;
+  background: rgba(5, 10, 16, 0.65);
+  padding: 3px;
+  border-radius: 20px;
+  border: 1px solid var(--border-glow);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 2px 8px rgba(0, 0, 0, 0.4);
 }
 
 .tv-switcher button,
 .tv-switcher .tv-btn {
-  height: 36px;
+  height: 38px;
   min-width: 44px;
-  padding: 0 14px;
+  padding: 0 16px;
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.6px;
   text-transform: uppercase;
-  color: var(--text-main);
-  background: rgba(10, 22, 36, 0.7);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  border: 1px solid var(--border-glow);
-  border-radius: 18px;
+  color: var(--text-dim);
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid transparent;
+  border-radius: 16px;
   box-sizing: border-box;
   touch-action: manipulation;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.05s ease;
+  transition: all 0.15s ease;
   cursor: pointer;
+  min-height: 38px;
 }
 
 .tv-switcher button:hover,
 .tv-switcher .tv-btn:hover {
-  border-color: var(--cyber-blue);
+  border-color: rgba(0, 240, 255, 0.3);
   color: #ffffff;
+  background: rgba(0, 240, 255, 0.08);
 }
 
 .tv-switcher button:active,
@@ -1934,7 +1943,7 @@ html, body {
   background: var(--cyber-blue);
   color: var(--bg-dark);
   border-color: var(--cyber-blue);
-  box-shadow: 0 0 12px var(--cyber-blue-glow);
+  box-shadow: 0 0 14px var(--cyber-blue-glow);
   font-weight: 800;
 }
 
