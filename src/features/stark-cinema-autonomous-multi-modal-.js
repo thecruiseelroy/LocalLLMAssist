@@ -1,79 +1,62 @@
 export default {
   id: "stark-cinema-autonomous-multi-modal-",
-  title: "Stark Cinema Autopilot",
+  title: "Stark Cinema Engine",
   icon: "🎬",
-  description: "Transforms the room into an immersive theater environment with lights, climate, and media orchestration.",
+  description: "Instant sub-second theater scene orchestrator combining Govee ambient lighting, climate control, and TV media.",
   voiceTriggers: [
-    "movie night",
-    "stark cinema autopilot",
-    "start movie mode",
-    "cinema autopilot",
-    "set the mood for a movie"
+    "stark cinema mode",
+    "activate movie night",
+    "cinema mode",
+    "start movie time",
+    "theater mode"
   ],
-  hudButton: {
-    label: "Stark Cinema",
-    icon: "🎬",
-    color: "#00d0ff"
-  },
+  hudButton: { label: "Stark Cinema", icon: "🎬", color: "#e50914" },
+
   async execute(ctx) {
-    // 1. Parallelize room environment control for ultra-fast response (<500ms target)
-    const envPromises = [
-      ctx.controlLights({
-        target: "Living Room",
-        mode: "movie",
-        brightness: 15,
-        colorHex: "#00d0ff"
-      }),
-      ctx.controlThermostat({
-        routine: "movie_night"
-      })
-    ];
+    const rawQuery = (ctx.query || "").toLowerCase();
+    
+    // Parse target application or fall back to default theater profile
+    let appToLaunch = "netflix";
+    if (rawQuery.includes("youtube")) appToLaunch = "youtube";
+    else if (rawQuery.includes("prime") || rawQuery.includes("amazon")) appToLaunch = "prime";
 
-    // 2. Parse request for media target or launch default streaming app
-    const query = (ctx.query || "").toLowerCase();
-    let selectedApp = "prime";
-    let mediaSubject = "";
+    // 1. Parallel Execution: Control Govee lights & Thermostat instantly (<200ms target)
+    const lightTask = ctx.controlLights({
+      target: "Living Room",
+      mode: "movie",
+      brightness: 15,
+      colorHex: "#1a0033"
+    }).catch(() => null);
 
-    if (query.includes("youtube")) {
-      selectedApp = "youtube";
-    } else if (query.includes("netflix")) {
-      selectedApp = "netflix";
-    }
+    const thermoTask = ctx.controlThermostat({
+      routine: "movie_night"
+    }).catch(() => null);
 
-    // Extract potential movie/show title if user phrased it as "watch [title]"
-    const watchMatch = query.match(/(?:watch|play|put on)\s+(.+)/i);
-    if (watchMatch && watchMatch[1]) {
-      mediaSubject = watchMatch[1].replace(/(?:on|in)\s+(?:prime|youtube|netflix)/i, "").trim();
-    }
+    // 2. Control TV Service
+    const tvTask = ctx.tvService ? ctx.tvService.launchApp(appToLaunch).catch(() => null) : Promise.resolve();
 
-    // 3. Launch media app on TV
-    const tvPromise = ctx.tvService ? ctx.tvService.launchApp(selectedApp) : Promise.resolve();
-
-    // 4. If a specific title was requested, check SearXNG in parallel for context/info
-    let infoSnippet = "";
-    if (mediaSubject) {
+    // 3. Optional media context lookup if specific title mentioned
+    let mediaNote = "";
+    const titleMatch = rawQuery.match(/(?:watch|play|put on)\s+(.+)/i);
+    if (titleMatch && titleMatch[1]) {
+      const mediaTitle = titleMatch[1].trim();
       try {
-        const searchRes = await ctx.searchSearxng(`${mediaSubject} movie release runtime rating`);
+        const searchRes = await ctx.searchSearxng(`${mediaTitle} movie review rating`);
         if (searchRes && searchRes.ok && searchRes.snippets && searchRes.snippets.length > 0) {
-          infoSnippet = searchRes.snippets[0].slice(0, 120);
+          mediaNote = ` Found details for ${mediaTitle}.`;
         }
       } catch (e) {
-        // Fall back gracefully if search is unavailable
+        // Non-blocking fail-safe for search
       }
     }
 
-    // Await environment and TV setup
-    await Promise.allSettled([...envPromises, tvPromise]);
+    await Promise.all([lightTask, thermoTask, tvTask]);
 
-    // Construct spoken confirmation
-    let speechText = `Stark Cinema activated. Living room dimmed, climate tuned for movie night, and ${selectedApp.toUpperCase()} launched.`;
-    if (mediaSubject) {
-      speechText = `Stark Cinema ready for ${mediaSubject}. Environment configured and ${selectedApp.toUpperCase()} launched.`;
-    }
+    const appDisplayName = appToLaunch === "prime" ? "Prime Video" : appToLaunch.charAt(0).toUpperCase() + appToLaunch.slice(1);
 
     return {
       ok: true,
-      speech: speechText,
+      speech: `Stark Cinema activated. Living room dimmed, climate set to movie night, and launching ${appDisplayName}.${mediaNote}`,
       hudMood: "cinema"
     };
   }
