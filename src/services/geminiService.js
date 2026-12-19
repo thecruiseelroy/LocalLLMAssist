@@ -485,8 +485,9 @@ function hasMultipleDeviceDomains(lowerQ) {
   let count = 0;
 
   for (let i = 0; i < domainLen; i++) {
-    // Early exit if it's impossible to reach 2 matched domains without app trigger
-    if (!hasAppTrigger && (count + (domainLen - i) < 2)) {
+    // Early exit if remaining domains cannot meet the required count threshold
+    const required = hasAppTrigger ? 1 : 2;
+    if (count + (domainLen - i) < required) {
       return false;
     }
 
