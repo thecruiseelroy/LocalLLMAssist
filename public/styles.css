@@ -2214,4 +2214,65 @@ html, body {
 #UI-STUDIO-ROOM .dim-pill:hover {
   background: linear-gradient(to bottom, #f0fdf4 0%, #dcfce7 100%);
 }
+
+#UI-STUDIO-ROOM .nav-rail {
+  background: linear-gradient(to bottom, #0f172a 0%, #1e293b 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+#UI-STUDIO-ROOM .nav-btn {
+  background-color: #1e293b;
+  color: white;
+  padding: 10px 16px;
+  border-radius: 12px;
+  font-family: 'Courier New', monospace;
+  font-weight: bold;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+#UI-STUDIO-ROOM .nav-btn.active {
+  background-color: #3b82f6;
+  color: white;
+  box-shadow: 0 4px 15px rgba(59, 130, 246, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+#UI-STUDIO-ROOM .nav-btn:hover {
+  background-color: #334155;
+  transform: translateY(-2px);
+}
+
+#UI-STUDIO-ROOM .tv-switcher {
+  width: 60px;
+  height: 56px;
+  background: linear-gradient(90deg, #1e293b 0%, #334155 100%);
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  transition: background-color 0.3s ease;
+}
+
+#UI-STUDIO-ROOM .tv-switcher:hover {
+  transform: scale(1.05);
+}
+
+#UI-STUDIO-ROOM .tv-switcher.active::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  left: 50%;
+  width: 4px;
+  height: 8px;
+  background: #3b82f6;
+  border-radius: 2px;
+  transform: translateX(-50%) scale(0);
+  transition: all;
+}
 /* === UI-STUDIO-AUTO-END === */
