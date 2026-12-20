@@ -1917,4 +1917,45 @@ body {
 .nav-btn:hover {
   background-color: rgba(56, 189, 248,;
 }
+
+.kiosk-shell, .top-bar, .brand, .tv-switcher, .top-actions, .icon-btn {
+  min-width: 0;
+  min-height: 0;
+  border-radius: 8px;
+}
+
+.modes-grid {
+  height: calc(100vh / 2);
+  width: 100%;
+  padding: 40px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+}
+
+.bulbs-strip {
+  height: calc(100vh / 2);
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 40px;
+}
+
+.mode-tile {
+  height: calc(44px / 2);
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.mode-tile:hover {
+  background-color: rgba(255, 255, 255, 0.06);
+}
+
+.mode-tile.active {
+  background: linear-gradient(180deg, #00e5ff 0%, #00c4cc 100%);
+}
 /* === UI-STUDIO-AUTO-END === */
