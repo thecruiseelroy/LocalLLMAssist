@@ -2275,4 +2275,60 @@ html, body {
   transform: translateX(-50%) scale(0);
   transition: all;
 }
+
+#UI-STUDIO-ROOM .face-card {
+  background-color: #1e293b;
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  position: relative;
+}
+
+#UI-STUDIO-ROOM .face-card::before {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  right: -4px;
+  bottom: -4px;
+  background: radial-gradient(ellipse at var(--color-glow-x) var(--color-glow-y), rgba(255, 255, 255, 0.15), transparent 70%);
+  border-radius: 16px;
+  pointer-events: none;
+}
+
+#UI-STUDIO-ROOM .face-card.active::before {
+  background: radial-gradient(ellipse at var(--color-glow-x) var(--color-glow-y), rgba(255, 255, 255, 0.18), transparent 70%);
+}
+
+#UI-STUDIO-ROOM .face-card.active {
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow: 0 0 20px rgba(255, 255, 255, 0.1), inset 0 0 20px rgba(255, 255, 255, 0.05);
+}
+
+#UI-STUDIO-ROOM .face-card.active .nav-btn {
+  box-shadow: 0 4px 15px rgba(59, 130, 246, 0.4);
+  border-color: rgba(255, 255, 255, 0.15);
+}
+
+#UI-STUDIO-ROOM .face-card.active .nav-btn:hover {
+  background-color: #3b82f6;
+  transform: translateY(-2px);
+}
+
+#UI-STUDIO-ROOM .face-card .jarvis-right {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(0, 0, 0, 0.3);
+  border-radius: 4px;
+  padding: 6px;
+  backdrop-filter: blur(10px);
+}
+
+#UI-STUDIO-ROOM .face-card .jarvis-right::before {
+  content
+}
 /* === UI-STUDIO-AUTO-END === */
