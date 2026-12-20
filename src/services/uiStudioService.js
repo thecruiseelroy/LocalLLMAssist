@@ -463,13 +463,6 @@ export async function runUiStudioCycle(trigger = "auto") {
       const focusArea = UI_FOCUS_ROTATION[(num - 1) % UI_FOCUS_ROTATION.length];
       const targetTab = detectTargetTab(userGoal || focusArea);
 
-      // Switch 5-inch kiosk to the EXACT tab being upgraded before snapping BEFORE!
-      if (process.platform === "linux") {
-        broadcastRoomEvent("ui_studio_preview_tab", { tab: targetTab.id });
-        await new Promise((r) => setTimeout(r, 1200));
-      }
-      const beforeShot = await captureUiShot(`pass-${num}-before.png`);
-
       const markerStart = "/* === UI-STUDIO-AUTO-START === */";
       const markerEnd = "/* === UI-STUDIO-AUTO-END === */";
       const hasMarkers = origCss.includes(markerStart) && origCss.includes(markerEnd);
@@ -575,9 +568,18 @@ export async function runUiStudioCycle(trigger = "auto") {
         return { ok: false, error: cssCheck.error };
       }
 
+      // Snap BEFORE on the exact finalTab RIGHT BEFORE writing the new CSS, then hot-reload & snap AFTER 2s later on the EXACT SAME TAB!
+      const finalTab = detectTargetTab(extracted.css || focusArea);
+      let beforeShot = "";
+      if (process.platform === "linux") {
+        broadcastRoomEvent("ui_studio_preview_tab", { tab: finalTab.id });
+        await new Promise((r) => setTimeout(r, 1400));
+        beforeShot = await captureUiShot(`pass-${num}-before.png`);
+      }
+
       fs.writeFileSync(cssPath, nextCss, "utf8");
       const mergedRuleCount = parseTopLevelCssRules(mergedInnerCss).length;
-      postUiStudioMessage("craft", `### ✨ Incrementally Patched \`public/styles.css\` (${mergedRuleCount} active UI Studio rules)\n${craftSummary}\n- **Mode:** Merged onto existing stylesheet (all prior improvements preserved ✓)\n- **Handoff:** Passing to @TouchQA for DOM bindings, smoke tests & live 5-inch screen verification!`, {
+      postUiStudioMessage("craft", `### ✨ Incrementally Patched \`public/styles.css\` (${mergedRuleCount} active UI Studio rules)\n${craftSummary}\n- **Mode:** Merged onto existing stylesheet (all prior improvements preserved ✓)\n- **Handoff:** Passing to @TouchQA for DOM bindings & live 5-inch screen verification!`, {
         model: craftRes.model,
       });
 
@@ -601,12 +603,11 @@ export async function runUiStudioCycle(trigger = "auto") {
         pushed = pu.ok;
       }
 
-      // Hot-reload CSS in Firefox kiosk (zero restart flash!) on the EXACT changed tab & snap AFTER screenshot!
+      // Hot-reload CSS in Firefox kiosk on the EXACT SAME finalTab & snap AFTER screenshot!
       let afterShot = "";
-      const finalTab = detectTargetTab(extracted.css || focusArea);
       if (process.platform === "linux") {
-        broadcastRoomEvent("ui_studio_css_reload", { v: Date.now() });
         broadcastRoomEvent("ui_studio_preview_tab", { tab: finalTab.id });
+        broadcastRoomEvent("ui_studio_css_reload", { v: Date.now() });
         await new Promise((r) => setTimeout(r, 1800));
         afterShot = await captureUiShot(`pass-${num}-after.png`);
         if (finalTab.id !== "jarvis") {
