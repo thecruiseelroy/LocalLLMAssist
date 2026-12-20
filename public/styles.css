@@ -1407,29 +1407,38 @@ html, body {
 }
 
 .kiosk-shell {
-  width: 800px;
-  height: 480px;
+  width: 100%;
+  height: 560px;
   max-width: 800px;
   display: flex;
   flex-direction: column;
   background: radial-gradient(circle at 50% 0%, #0d1f33 0%, var(--bg-dark) 70%);
   overflow: hidden;
+  align-items: center;
+  justify-content: space-between;
+  background-color: #0a1624;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 24px;
+  position: relative;
 }
 
 .top-bar {
-  height: 44px;
+  height: 560px;
   min-height: 44px;
   max-width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 0 10px;
+  padding: 24px;
   background: rgba(0, 0, 0, 0.85);
-  border-bottom: 1px solid var(--border-glow);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   overflow: hidden;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+  width: 100%;
+  background-color: #0a1624;
+  position: relative;
 }
 
 .main-body {
@@ -1913,8 +1922,8 @@ html, body {
 
 body {
   background-color: #0a1624;
-  color: #eaeaea;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  color: #ffffff;
+  font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   margin: 0;
   padding: 0;
   overflow-x: hidden;
@@ -2018,7 +2027,7 @@ body {
 
 .mode-half {
   background: linear-gradient(180deg, #00e5ff 0%, #00c4cc 100%);
-  box-shadow: 0 0 20px rgba(0, 239;
+  box-shadow: 0 0 20px rgba(0, 239, 255, 0.6);
 }
 
 .nav-rail::before {
@@ -2043,5 +2052,10 @@ body {
   height: 12px;
   background: linear-gradient(90deg, #ffffff, transparent);
   border-radius: 50%;
+}
+
+.mode-grid {
+  display: grid;
+  /* strict 800x480 rules: MIN WIDTH AND;
 }
 /* === UI-STUDIO-AUTO-END === */
