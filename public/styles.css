@@ -2171,4 +2171,47 @@ html, body {
   height: 60px;
   background: linear-gradient(135deg, #ff9a9e 0%, #fecfef 9;
 }
+
+#UI-STUDIO-ROOM .top-bar {
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.9) 0%, rgba(0, 0, 0, 0.6) 100%);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+#UI-STUDIO-ROOM .dash-light-bar {
+  background: linear-gradient(to bottom, #ffffff 0%, #f0f4ff 100%);
+  border-top-left-radius: 16px;
+  border-top-right-radius: 16px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+}
+
+#UI-STUDIO-ROOM .dim-pill {
+  background: linear-gradient(to bottom, #eef2ff 0%, #c7d5fe 100%);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+#UI-STUDIO-ROOM .chip-btn {
+  background: linear-gradient(to bottom, #3b82f6 0%, #2563eb 100%);
+  border: none;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+}
+
+#UI-STUDIO-ROOM .chip-btn:hover {
+  background: linear-gradient(to bottom, #2563eb 0%, #1d4ed8 100%);
+  transform: translateY(-1px);
+}
+
+#UI-STUDIO-ROOM .chip-btn.active {
+  box-shadow: 0 0 0 3px rgba(46, 204, 113, 0.5), inset 0 0 0 2px rgba(255, 255, 255, 0.2);
+}
+
+#UI-STUDIO-ROOM .chip-btn:active {
+  transform: translateY(2px);
+}
+
+#UI-STUDIO-ROOM .dim-pill:hover {
+  background: linear-gradient(to bottom, #f0fdf4 0%, #dcfce7 100%);
+}
 /* === UI-STUDIO-AUTO-END === */
