@@ -1461,10 +1461,13 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  padding: 6px 5px;
+  padding: 8px 0;
   background: rgba(6, 13, 22, 0.95);
   border-right: 1px solid var(--border-glow);
   overflow: hidden;
+  background-color: #0a1624;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  align-items: center;
 }
 
 .nav-btn {
@@ -1477,17 +1480,20 @@ html, body {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  padding: 4px 2px;
-  font-size: 9px;
+  padding: 6px 12px;
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: 0.4px;
   text-transform: uppercase;
-  border-radius: 9px;
-  color: var(--text-main);
-  background: rgba(10, 22, 36, 0.8);
-  border: 1px solid var(--border-glow);
+  border-radius: 4px;
+  color: #e0f2fe;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.2);
   border-left: 3px solid rgba(0, 240, 255, 0.25);
   touch-action: manipulation;
+  margin-right: 8px;
+  cursor: pointer;
+  transition: all 0.2s ease;
 }
 
 .nav-btn.active {
@@ -1645,7 +1651,6 @@ html, body {
   text-overflow: ellipsis;
 }
 
-/* TAB 2: TV REMOTE — Elgato Stream Deck tactile key deck (NO stretched buttons, zero clipping) */
 .remote-grid {
   width: 100%;
   height: 100%;
@@ -1674,7 +1679,6 @@ html, body {
   overflow: hidden;
 }
 
-/* Stream Deck Left: Compact Centered 3x3 Square D-Pad */
 .dpad-card {
   align-items: center;
   justify-content: center;
@@ -1730,7 +1734,6 @@ html, body {
   background: linear-gradient(180deg, #112236 0%, #091320 100%);
 }
 
-/* Stream Deck Center: Uniform Tactile Power, Volume, Media & TV Input Rows */
 .vol-card {
   justify-content: center;
   gap: 10px;
@@ -1809,7 +1812,6 @@ html, body {
   border-color: #67f8ff;
 }
 
-/* Stream Deck Right: Crisp 2x3 Tile Grid for Streaming Apps & Steam */
 .apps-card {
   display: grid !important;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1857,23 +1859,28 @@ html, body {
   border-color: rgba(56, 189, 248, 0.6);
   background: linear-gradient(180deg, #0f2f4d 0%, #091a2e 100%);
 }
+
 .apps-card .touch-btn[data-app="YOUTUBE"] {
   border-color: rgba(248, 113, 113, 0.6);
   background: linear-gradient(180deg, #42141a 0%, #240a0e 100%);
 }
+
 .apps-card .touch-btn[data-app="NETFLIX"] {
   border-color: rgba(239, 68, 68, 0.65);
   background: linear-gradient(180deg, #3f1014 0%, #210709 100%);
 }
+
 .apps-card .touch-btn[data-app="SPOTIFY"] {
   border-color: rgba(34, 197, 94, 0.6);
   background: linear-gradient(180deg, #0f3622 0%, #081e13 100%);
 }
+
 .apps-card #btnSteamConnect {
   border-color: rgba(96, 165, 250, 0.65);
   background: linear-gradient(180deg, #162e59 0%, #0c1a36 100%);
   color: #e0f2fe;
 }
+
 .apps-card #btnSteamPin {
   border-color: rgba(167, 139, 250, 0.55);
   background: linear-gradient(180deg, #271b4a 0%, #160f2b 100%);
@@ -1895,5 +1902,18 @@ html, body {
   min-width: 36px;
   min-height: 36px;
   padding: 0;
+}
+
+body {
+  background-color: #050a10;
+  color: #e0f2fe;
+  font-family: 'Courier New', monospace;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+}
+
+.nav-btn:hover {
+  background-color: rgba(56, 189, 248,;
 }
 /* === UI-STUDIO-AUTO-END === */
