@@ -145,7 +145,7 @@ const CRAFT_QWEN_MODEL = process.env.UI_CRAFT_MODEL || "qwen3.5:0.8b";
 
 async function callLocalQwenUi({ model = CRAFT_QWEN_MODEL, systemPrompt, userPrompt, maxTokens = 900 }) {
   if (process.env.NODE_ENV === "test") return { ok: false, error: "Test mode" };
-  const modelsToTry = [...new Set([model, "qwen3.5:0.8b", "qwen2.5:0.5b"])];
+  const modelsToTry = [...new Set([model, "qwen3.5:0.8b"])];
   for (const m of modelsToTry) {
     try {
       const payload = {
@@ -179,21 +179,21 @@ async function callLocalQwenUi({ model = CRAFT_QWEN_MODEL, systemPrompt, userPro
 }
 
 const UI_FOCUS_ROTATION = [
-  "Left Navigation Rail (.nav-rail, .nav-btn, .nav-ico) — generous vertical touch targets, active glow & instant thumb readability",
-  "Top Status Bar (.top-bar, .brand, .tv-switcher, .top-actions, .icon-btn, .clock) — crisp spacing, clear active TV pill & zero crowding",
-  "Atlas Face Viewport & Mini Controls (.face-card, .face-hud-top, .face-state-pill, .face-mini-btn, .face-caption) — clean framing, legible caption & effortless taps",
-  "Voice & Chat Panel (.jarvis-right, .jarvis-top, .mic-btn, .jarvis-input-wrap, .jarvis-feed, .msg) — prominent mic trigger, scannable chat bubbles & smooth contrast",
-  "Light Dimmer & Presets Bar (.dash-light-bar, .dim-pill) — effortless slider thumb grip, crisp FULL/HALF/OFF pills & clear active state",
-  "Quick Media Controls Row (.quick-chips.clean-row, .chip-btn) — large 48px+ tactile media buttons with clear press feedback & balanced grid",
-  "Secondary Tabs & Cards (.modes-grid, .mode-tile, .bulbs-strip, .bulb-chip, .touch-btn) — sleek dark glass cards, clear spacing & high-contrast typography",
+  "TV Remote Tab (.remote-grid, .dpad-card, .dpad-btn, .vol-card, .vol-strip, .media-strip, .apps-card) — major layout upgrade: crisp 3-column proportion, bold D-pad & OK center button, tactile Volume/Mute & Streaming App buttons with zero clipping",
+  "Main Atlas HUD Right Panel (.jarvis-right, .jarvis-top, .mic-btn, .jarvis-input-wrap, .jarvis-feed, .msg) — major visual polish: crisp alignment inside 800px width, modern dark-glass chat bubbles, clear SPEAK & SEND proportions",
+  "Light Dimmer & Media Bar (.dash-light-bar, .dim-pill, .quick-chips.clean-row, .chip-btn) — major control upgrade: balanced 4-column media bar, vibrant slider track/thumb & crisp FULL/HALF/OFF pills with zero right-edge overflow",
+  "Left Navigation Rail & Top Bar (.nav-rail, .nav-btn, .nav-btn.active, .top-bar, .tv-switcher, .top-actions, .icon-btn) — major chrome polish: sleek Tesla-style active tab glow, crisp TV switcher pills & balanced header proportions",
+  "Atlas Face Card (.face-card, .face-hud-top, .face-state-pill, .face-mini-btn, .face-caption) — major framing & contrast upgrade: crisp glowing frame, clean mini-action bar & readable floating caption",
+  "Lights & Climate Tabs (.modes-grid, .mode-tile, .bulbs-strip, .bulb-chip, .climate-grid, .thermo-card, .dial-btn) — major card redesign: bold color tiles, clean spacing & high-contrast temperature controls",
 ];
 
 const REAL_HUD_SELECTORS = [
-  "Layout & Top Bar: .kiosk-shell, .top-bar, .brand, .brand-title, .badge-model, .tv-switcher, .top-actions, .icon-btn, .clock, .main-body, .stage",
-  "Left Nav Rail (NOTE: class is .nav-rail, NEVER .left-nav): .nav-rail, .nav-btn, .nav-btn.active, .nav-ico",
+  "Shell & Top Bar (strict 800x480): .kiosk-shell, .top-bar, .brand, .brand-title, .badge-model, .tv-switcher, .top-actions, .icon-btn, .clock, .main-body, .stage, .panel",
+  "Left Nav Rail (class is .nav-rail, NEVER .left-nav): .nav-rail, .nav-btn, .nav-btn.active, .nav-ico",
   "Atlas Face Panel: .jarvis-bmo-layout, .face-card, .face-hud-top, .face-state-pill, .face-mini-btns, .face-mini-btn, .face-viewport, .face-caption",
-  "Right Controls & Quick Bar: .jarvis-right, .jarvis-top, .mic-btn, .jarvis-input-wrap, .jarvis-feed, .msg, .dash-light-bar, .dim-pill, .quick-chips.clean-row, .chip-btn",
-  "Other Panels: .modes-grid, .mode-tile, .bulbs-strip, .bulb-chip, .touch-btn",
+  "Main HUD Controls: .jarvis-right, .jarvis-top, .mic-btn, .jarvis-input-wrap, .jarvis-feed, .msg, .dash-light-bar, .dim-pill, .quick-chips.clean-row, .chip-btn",
+  "TV Remote Tab: .remote-grid, .hud-card, .dpad-card, .dpad, .dpad-btn, .dpad-btn.ok, .dpad-btn.sub, .vol-card, .vol-strip, .media-strip, .apps-card, .app-btn",
+  "Lights & Climate Tabs: .modes-grid, .mode-tile, .bulbs-strip, .bulb-chip, .climate-grid, .thermo-card, .dial-btn, .touch-btn",
 ].join("\n");
 
 function checkCssValid(css) {
@@ -368,30 +368,33 @@ export async function runUiStudioCycle(trigger = "auto") {
             .trim()
         : "";
 
-      // AGENT 1: PIXEL (Local Qwen UX Critic) — inspects live styles.css + 800x480 HUD layout & critiques button placement/accessibility!
+      // AGENT 1: PIXEL (Local Qwen UX Architect) — proposes a MAJOR, concrete UI upgrade (no generic filler!)
       const focusArea = UI_FOCUS_ROTATION[(num - 1) % UI_FOCUS_ROTATION.length];
       const pixelRes = await callLocalQwenUi({
         model: PIXEL_QWEN_MODEL,
         maxTokens: 320,
         systemPrompt:
-          "You are Pixel, a blunt 5-inch touchscreen (800x480) UX & Accessibility Critic inside Atlas's private #UI-STUDIO-ROOM. Inspect the existing CSS rules and identify ONE high-impact layout, button-placement, touch-target (>=44px), spacing, or contrast improvement that makes Atlas feel like a sleek Tesla / Apple Home desk hub. ALWAYS use ONLY the real HTML classes provided (e.g. .nav-rail, NEVER invent .left-nav). Build on top of existing UI Studio improvements instead of repeating them. Format in crisp ChatGPT Markdown: `### 🎨 UX Critique #N` + 3 short 1-sentence bullets (`- **Problem Seen:** ...`, `- **Thumb-Zone Fix:** ...`, `- **CSS Target for @Craft:** ...`).",
+          "You are Pixel, a Lead Product Designer for Atlas's 800x480 5-inch smart-home touchscreen inside #UI-STUDIO-ROOM. Propose ONE major, visibly noticeable UI upgrade (better button proportions, cleaner Remote/Lights/HUD alignment, stronger visual hierarchy, color contrast, card polish, or zero right-edge clipping). NEVER say 'no changes needed' and NEVER talk about 'thumb-zone' filler. ALWAYS use ONLY the real HTML classes provided. Format in crisp Markdown: `### 🎨 UI Upgrade Proposal #N` + 3 concrete bullets (`- **UI Issue:** ...`, `- **Major Design Upgrade:** ...`, `- **Target Selectors for @Craft:** ...`).",
         userPrompt:
           (userGoal
-            ? `Sean's direct UI feedback (TOP PRIORITY): "${userGoal}"\n`
-            : `Assigned Focus Area for Pass #${num}: ${focusArea}\n`) +
+            ? `Sean's direct UI priority (TOP PRIORITY): "${userGoal}"\n`
+            : `Assigned UI Area for Pass #${num}: ${focusArea}\n`) +
           `\nReal HTML selectors in public/index.html:\n${REAL_HUD_SELECTORS}\n\n` +
-          `Existing UI-Studio CSS rules already live (tail):\n${(existingInnerCss || "(none yet)").slice(-1000)}`,
+          `Existing UI-Studio CSS rules (tail):\n${(existingInnerCss || "(none yet)").slice(-1000)}`,
       });
       if (!pixelRes.ok) return { ok: false, error: pixelRes.error };
+      if (/no (specific )?changes needed|no additional changes/i.test(pixelRes.text)) {
+        return { ok: false, error: "Skipped low-value critique" };
+      }
 
       postUiStudioMessage("pixel", pixelRes.text, { model: pixelRes.model });
 
-      // AGENT 2: CRAFT (Local Qwen Coder UI/CSS Architect) — incrementally patches/extends the existing stylesheet (NEVER throws it away!)
+      // AGENT 2: CRAFT (Local Qwen UI/CSS Engineer) — incrementally patches/extends the existing stylesheet with strict 800x480 anti-overflow!
       const craftRes = await callLocalQwenUi({
         model: CRAFT_QWEN_MODEL,
         maxTokens: 700,
         systemPrompt:
-          "You are Craft, a world-class embedded touchscreen UI/CSS architect for an 800x480 5-inch dark cyber-blue display (Atlas). DO NOT rewrite the entire stylesheet from scratch — your CSS will be INCREMENTALLY MERGED into the existing stylesheet, keeping all prior working rules intact. Write ONLY the targeted CSS rules needed to implement @Pixel's critique using ONLY the real HTML classes provided (e.g. .nav-rail, NEVER .left-nav). Return 2 short bullets explaining the upgrade, followed by pure valid CSS inside a single ```css fenced block. Never use JS or // comments. Keep background dark (#050a10 - #0a1624).",
+          "You are Craft, a senior embedded touchscreen CSS engineer for an 800x480 5-inch dark cyber-blue display (Atlas). DO NOT rewrite the whole stylesheet — your CSS will be INCREMENTALLY MERGED into the existing stylesheet, keeping all prior working rules intact. STRICT 800x480 CONTAINMENT: NEVER set large min-width (>75px) or huge horizontal padding (>12px) on buttons/cards that could clip off the right edge; always use min-width: 0 and box-sizing: border-box on flex/grid children. Return 2 short bullets explaining the visual upgrade, followed by pure valid CSS inside a single ```css fenced block. Never use JS or // comments. Keep background dark (#050a10 - #0a1624).",
         userPrompt:
           `Pixel's critique:\n${pixelRes.text}\n\n` +
           (userGoal ? `Sean's priority: ${userGoal}\n` : "") +
