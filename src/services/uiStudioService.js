@@ -132,6 +132,17 @@ async function execSafe(cmd, args, opts = {}) {
 async function captureUiShot(filename) {
   if (process.platform !== "linux" || process.env.NODE_ENV === "test") return "";
   try {
+    // NEVER snap a desktop wallpaper — verify Firefox kiosk is actually open first!
+    let kioskUp = false;
+    for (let i = 0; i < 4; i++) {
+      const p = await execSafe("pgrep", ["-f", "firefox.*4111"], { timeout: 3000 });
+      if (p.ok && p.stdout) {
+        kioskUp = true;
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+    if (!kioskUp) return "";
     if (!fs.existsSync(UI_SHOTS_DIR)) fs.mkdirSync(UI_SHOTS_DIR, { recursive: true });
     const outPath = path.join(UI_SHOTS_DIR, filename);
     const r = await execSafe("grim", [outPath], {
@@ -615,6 +626,6 @@ export function startUiStudioLoop() {
     uiLoopTimer = setTimeout(tick, ok ? 30 * 1000 : 12 * 1000);
     uiLoopTimer.unref?.();
   };
-  uiLoopTimer = setTimeout(tick, 4000); // Start immediately 4s after boot!
+  uiLoopTimer = setTimeout(tick, 15000); // Wait 15s after boot so Firefox kiosk is guaranteed open!
   uiLoopTimer.unref?.();
 }
