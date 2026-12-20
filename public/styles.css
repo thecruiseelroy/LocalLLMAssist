@@ -1984,12 +1984,13 @@ body {
   border-radius: 0 0 12px 12px;
   box-shadow: inset 0 2px 5px rgba(0,0,0,0.3);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all 0.2s ease-in-out;
+  position: relative;
 }
 
 .stream-deck .stream-key.active {
   background: linear-gradient(180deg, #00e5ff 0%, #00c4cc 100%);
-  box-shadow: 0 0 20px rgba(0,;
+  box-shadow: 0 0 20px rgba(0, 239, 255, 0.6);
 }
 
 .kiosk-shell, .top-bar {
@@ -2000,5 +2001,15 @@ body {
   justify-content: space-between;
   background: #0a1624;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.mode-full {
+  background: linear-gradient(180deg, #00e5ff 0%, #00c4cc 100%);
+  box-shadow: 0 0 20px rgba(0, 239, 255, 0.6);
+}
+
+.mode-half {
+  background: linear-gradient(180deg, #00e5ff 0%, #00c4cc 100%);
+  box-shadow: 0 0 20px rgba(0, 239;
 }
 /* === UI-STUDIO-AUTO-END === */
