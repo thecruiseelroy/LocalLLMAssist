@@ -1588,11 +1588,13 @@ html, body {
   align-items: center;
   gap: 6px;
   padding: 4px 8px;
-  background: rgba(10, 22, 36, 0.92);
+  background: linear-gradient(135deg, #0f2027, #203a43, #2c5364);
   border: 1px solid var(--border-glow);
   border-radius: 10px;
   overflow: hidden;
   flex-shrink: 0;
+  border-color: rgba(255, 255, 255, 0.3);
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5), inset 0 0 10px rgba(255, 255, 255, 0.1);
 }
 
 .dash-light-bar input[type="range"] {
@@ -1623,8 +1625,10 @@ html, body {
   font-weight: 800;
   border-radius: 8px;
   color: var(--text-main);
-  background: rgba(10, 22, 36, 0.85);
+  background: linear-gradient(135deg, #0f2027, #203a43, #2c5364);
   border: 1px solid var(--border-glow);
+  border-color: rgba(255, 255, 255, 0.3);
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5), inset 0 0 10px rgba(255, 255, 255, 0.1);
 }
 
 .quick-chips.clean-row {
@@ -1633,6 +1637,9 @@ html, body {
   gap: 6px;
   width: 100%;
   flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.03);
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3), inset 0 0 10px rgba(255, 255, 255, 0.05);
 }
 
 .chip-btn {
@@ -1649,6 +1656,7 @@ html, body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
 
 .remote-grid {
