@@ -569,28 +569,20 @@ function renderMessages() {
           const tag = m.model ? ` • ${m.model}` : "";
           const mBefore = String(m.beforeShot || "").match(/pass-(\d+)-before\.png/i);
           const pairedAfter = m.afterShot || (mBefore ? afterByPass[mBefore[1]] || "" : "");
+          const hasCompletePair = Boolean(m.beforeShot && pairedAfter);
           const tabTag = m.targetTab ? ` (${m.targetTab})` : "";
-          const shotsHtml =
-            m.beforeShot || pairedAfter
-              ? `<div class="ui-shots-pair" data-before="${esc(m.beforeShot || "")}" data-after="${esc(pairedAfter)}" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:6px 0 10px;cursor:zoom-in" title="Click to enlarge & compare BEFORE vs AFTER">
-                  ${
-                    m.beforeShot
-                      ? `<div style="background:#07101c;border:1px solid #264869;border-radius:10px;padding:6px">
-                          <div style="font-size:0.75rem;font-weight:800;color:#93c5fd;margin-bottom:4px">📸 BEFORE${esc(tabTag)} <span style="opacity:0.7;font-weight:600">${pairedAfter ? "(click for merged slider)" : "(capturing AFTER...)"}</span></div>
-                          <img src="${esc(m.beforeShot)}" alt="Before UI Upgrade" style="width:100%;border-radius:6px;display:block;border:1px solid #16304a" loading="lazy" />
-                        </div>`
-                      : ""
-                  }
-                  ${
-                    pairedAfter
-                      ? `<div style="background:#07101c;border:1px solid #10b981;border-radius:10px;padding:6px">
-                          <div style="font-size:0.75rem;font-weight:800;color:#34d399;margin-bottom:4px">✨ AFTER${esc(tabTag)} <span style="opacity:0.7;font-weight:600">(click for merged slider)</span></div>
-                          <img src="${esc(pairedAfter)}" alt="After UI Upgrade" style="width:100%;border-radius:6px;display:block;border:1px solid #16304a" loading="lazy" />
-                        </div>`
-                      : ""
-                  }
-                </div>`
-              : "";
+          const shotsHtml = hasCompletePair
+            ? `<div class="ui-shots-pair" data-before="${esc(m.beforeShot)}" data-after="${esc(pairedAfter)}" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0 10px;cursor:zoom-in" title="Click to enlarge & compare BEFORE vs AFTER">
+                <div style="background:#07101c;border:1px solid #264869;border-radius:10px;padding:6px">
+                  <div style="font-size:0.75rem;font-weight:800;color:#93c5fd;margin-bottom:4px">📸 BEFORE${esc(tabTag)} <span style="opacity:0.7;font-weight:600">(click for merged slider)</span></div>
+                  <img src="${esc(m.beforeShot)}" alt="Before UI Upgrade" style="width:100%;border-radius:6px;display:block;border:1px solid #16304a" loading="lazy" />
+                </div>
+                <div style="background:#07101c;border:1px solid #10b981;border-radius:10px;padding:6px">
+                  <div style="font-size:0.75rem;font-weight:800;color:#34d399;margin-bottom:4px">✨ AFTER${esc(tabTag)} <span style="opacity:0.7;font-weight:600">(click for merged slider)</span></div>
+                  <img src="${esc(pairedAfter)}" alt="After UI Upgrade" style="width:100%;border-radius:6px;display:block;border:1px solid #16304a" loading="lazy" />
+                </div>
+              </div>`
+            : "";
           return `<div class="msg ${esc(m.type)}">
             <div class="msg-head">
               <span class="badge" style="color:${esc(m.color)}">${esc(m.agentName)}${esc(tag)}</span>

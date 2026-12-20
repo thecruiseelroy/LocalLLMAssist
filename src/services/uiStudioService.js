@@ -453,7 +453,7 @@ export async function runUiStudioCycle(trigger = "auto") {
         return { ok: false, error: "Skipped low-value critique" };
       }
 
-      postUiStudioMessage("pixel", pixelRes.text, { model: pixelRes.model, beforeShot, targetTab: targetTab.label });
+      postUiStudioMessage("pixel", pixelRes.text, { model: pixelRes.model, targetTab: targetTab.label });
 
       // AGENT 2: CRAFT (Local Qwen UI/CSS Engineer) — delivers bold, multi-rule full-section CSS upgrades inside strict 800x480 bounds!
       const craftRes = await callLocalQwenUi({
