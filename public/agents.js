@@ -462,12 +462,33 @@ function renderMessages() {
         .map((m) => {
           const timeStr = m.ts ? new Date(m.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
           const tag = m.model ? ` • ${m.model}` : "";
+          const shotsHtml =
+            m.beforeShot || m.afterShot
+              ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:10px">
+                  ${
+                    m.beforeShot
+                      ? `<a href="${esc(m.beforeShot)}" target="_blank" style="display:block;text-decoration:none;background:#07101c;border:1px solid #264869;border-radius:10px;padding:6px">
+                          <div style="font-size:0.75rem;font-weight:800;color:#93c5fd;margin-bottom:4px">📸 BEFORE</div>
+                          <img src="${esc(m.beforeShot)}" alt="Before UI Upgrade" style="width:100%;border-radius:6px;display:block;border:1px solid #16304a" loading="lazy" />
+                        </a>`
+                      : ""
+                  }
+                  ${
+                    m.afterShot
+                      ? `<a href="${esc(m.afterShot)}" target="_blank" style="display:block;text-decoration:none;background:#07101c;border:1px solid #10b981;border-radius:10px;padding:6px">
+                          <div style="font-size:0.75rem;font-weight:800;color:#34d399;margin-bottom:4px">✨ AFTER (LIVE ON 5&quot; SCREEN)</div>
+                          <img src="${esc(m.afterShot)}" alt="After UI Upgrade" style="width:100%;border-radius:6px;display:block;border:1px solid #16304a" loading="lazy" />
+                        </a>`
+                      : ""
+                  }
+                </div>`
+              : "";
           return `<div class="msg ${esc(m.type)}">
             <div class="msg-head">
               <span class="badge" style="color:${esc(m.color)}">${esc(m.agentName)}${esc(tag)}</span>
               <span class="msg-ts">${esc(timeStr)}</span>
             </div>
-            <div class="msg-body">${renderMarkdownLite(m.text)}</div>
+            <div class="msg-body">${renderMarkdownLite(m.text)}${shotsHtml}</div>
           </div>`;
         })
         .join("");

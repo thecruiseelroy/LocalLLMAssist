@@ -13,6 +13,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, "..", "..");
 const DATA_DIR = path.join(ROOT_DIR, "data");
 const UI_STATE_FILE = path.join(DATA_DIR, "uiStudioRoom.json");
+const UI_SHOTS_DIR = path.join(ROOT_DIR, "public", "ui-shots");
 
 export const UI_AGENTS = {
   pixel: { id: "pixel", name: "Pixel", role: "5-Inch Touch UX Critic (Vision)", color: "#f472b6", badge: "UX VISION" },
@@ -95,6 +96,8 @@ export function postUiStudioMessage(agentId, text, extra = {}) {
     text: clean,
     commitHash: extra.commitHash || "",
     model: extra.model || "",
+    beforeShot: extra.beforeShot || "",
+    afterShot: extra.afterShot || "",
   };
   st.messages.push(msg);
   saveUiStudioState(st);
@@ -125,17 +128,30 @@ async function execSafe(cmd, args, opts = {}) {
   }
 }
 
-async function capturePiScreenBase64(outPath = "/tmp/ui_studio_screen.png") {
-  if (process.platform !== "linux" || process.env.NODE_ENV === "test") return null;
-  const r = await execSafe("grim", [outPath], {
-    timeout: 6000,
-    env: { XDG_RUNTIME_DIR: "/run/user/1000", WAYLAND_DISPLAY: "wayland-0" },
-  });
-  if (!r.ok || !fs.existsSync(outPath)) return null;
+async function captureUiShot(filename) {
+  if (process.platform !== "linux" || process.env.NODE_ENV === "test") return "";
   try {
-    return fs.readFileSync(outPath).toString("base64");
+    if (!fs.existsSync(UI_SHOTS_DIR)) fs.mkdirSync(UI_SHOTS_DIR, { recursive: true });
+    const outPath = path.join(UI_SHOTS_DIR, filename);
+    const r = await execSafe("grim", [outPath], {
+      timeout: 7000,
+      env: { XDG_RUNTIME_DIR: "/run/user/1000", WAYLAND_DISPLAY: "wayland-0" },
+    });
+    if (!r.ok || !fs.existsSync(outPath)) return "";
+    // Prune older screenshots beyond latest 30 files
+    try {
+      const files = fs
+        .readdirSync(UI_SHOTS_DIR)
+        .filter((f) => f.endsWith(".png"))
+        .map((f) => ({ f, mtime: fs.statSync(path.join(UI_SHOTS_DIR, f)).mtimeMs }))
+        .sort((a, b) => b.mtime - a.mtime);
+      for (const old of files.slice(30)) {
+        fs.unlinkSync(path.join(UI_SHOTS_DIR, old.f));
+      }
+    } catch {}
+    return `/ui-shots/${filename}?t=${Date.now()}`;
   } catch {
-    return null;
+    return "";
   }
 }
 
@@ -358,6 +374,7 @@ export async function runUiStudioCycle(trigger = "auto") {
 
       const cssPath = path.join(ROOT_DIR, "public", "styles.css");
       const origCss = fs.readFileSync(cssPath, "utf8");
+      const beforeShot = await captureUiShot(`pass-${num}-before.png`);
 
       const markerStart = "/* === UI-STUDIO-AUTO-START === */";
       const markerEnd = "/* === UI-STUDIO-AUTO-END === */";
@@ -482,9 +499,12 @@ export async function runUiStudioCycle(trigger = "auto") {
         pushed = pu.ok;
       }
 
-      // Gently refresh Firefox kiosk so Sean sees the new UI on his 5-inch screen immediately!
+      // Gently refresh Firefox kiosk so Sean sees the new UI on his 5-inch screen immediately, then snap AFTER screenshot!
+      let afterShot = "";
       if (process.platform === "linux") {
         await execSafe("pkill", ["-f", "firefox.*4111"], { timeout: 4000 });
+        await new Promise((r) => setTimeout(r, 5500));
+        afterShot = await captureUiShot(`pass-${num}-after.png`);
       }
 
       distributeCoopEqualBonus({
@@ -509,7 +529,7 @@ export async function runUiStudioCycle(trigger = "auto") {
       postUiStudioMessage(
         "touchqa",
         `### ✅ UI Upgrade #${num} Verified & Live on 5-Inch Screen (\`${commitHash || "local"}\`)\n- **Checks:** CSS Valid ✓ • DOM Bindings ✓ • \`ALL_SMOKE_TESTS_PASSED\` ✓\n- **Release:** ${pushed ? "Pushed to GitHub `origin/main` ✓" : "Saved locally"} • Reloaded 5-inch touchscreen!\n- **Reward:** Equal Co-Op bonus shared with the team!`,
-        { type: "deployed", commitHash, model: "touch-qa" }
+        { type: "deployed", commitHash, model: "touch-qa", beforeShot, afterShot }
       );
 
       escalateToExecutivePressRoom({

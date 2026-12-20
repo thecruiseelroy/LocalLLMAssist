@@ -9,6 +9,7 @@ __pycache__/
 .env
 .env.local
 data/
+public/ui-shots/
 adb/adbkey
 adb/adbkey.pub
 
