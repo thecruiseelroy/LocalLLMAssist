@@ -1919,10 +1919,10 @@ html, body {
 }
 
 .nav-rail .nav-btn.active {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: #fff;
-  color: #fff;
-  box-shadow: 0 0 15px rgba(255, 255, 255, 0.3);
+  background: rgba(0, 242, 255, 0.1);
+  border-color: #00f2ff;
+  color: #00f2ff;
+  box-shadow: 0 0 20px rgba(0, 242, 255, 0.6), inset 0 0 10px rgba(0, 242, 255, 0.3);
 }
 
 .nav-rail .nav-ico {
@@ -1959,5 +1959,27 @@ html, body {
   min-width: 42px;
   min-height: 42px;
   padding: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 30%, #ff6b6b, #c92a2a);
+  box-shadow: 0 0 15px rgba(207, 42, 42, 0.5), inset -5px -5px 10px rgba(0,0,0,0.3);
+}
+
+.nav-rail .nav-btn:hover {
+  background: rgba(0, 242, 255, 0.15);
+  border-color: #00f2ff;
+  color: #00f2ff;
+  box-shadow: 0 0 25px rgba(0, 242, 255, 0.8), inset 0 0 15px rgba(0, 242, 255, 0.4);
+}
+
+.nav-rail .nav-btn:active {
+  background: rgba(0, 242, 255, 0.25);
+  border-color: #00f2ff;
+  color: #00f2ff;
+  box-shadow: 0 0 30px rgba(0, 242, 255, 1), inset 0 0 20px rgba(0, 242, 255, 0.8);
+}
+
+.jarvis-right .mic-btn:hover {
+  background: radial-gradient(circle at 30% 30%, #ff8a8a, #c92a2a);
+  box-shadow: 0 0 25px rgba(207, 42, 42, 0.8), inset -5px -5px 10px rgba(0,0,0,0.;
 }
 /* === UI-STUDIO-AUTO-END === */
