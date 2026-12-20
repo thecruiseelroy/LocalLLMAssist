@@ -407,7 +407,7 @@ export function triggerDancePartyCelebration(proposal) {
     { type: "party" }
   );
 
-  broadcastRoomEvent("dance_party", partyPayload);
+  // Modal dance_party popup permanently removed — celebrations stay in chat logs only.
   return partyPayload;
 }
 

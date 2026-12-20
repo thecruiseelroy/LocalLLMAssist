@@ -71,14 +71,7 @@ tabRightDiffs?.addEventListener("click", () => setRightTab("diffs"));
 btnHeaderTasks?.addEventListener("click", () => setRightTab("tasks"));
 btnHeaderPayroll?.addEventListener("click", () => setRightTab("payroll"));
 
-const dancePartyOverlay = document.getElementById("dancePartyOverlay");
-const partyTitleEl = document.getElementById("partyTitle");
-const partyDocLink = document.getElementById("partyDocLink");
-document.getElementById("btnCloseParty")?.addEventListener("click", () => dancePartyOverlay?.classList.remove("show"));
-
-function launchDanceParty() {
-  // Disabled modal popup per owner preference — celebrations stay quietly in chat logs only.
-}
+// Dance party modal permanently removed.
 
 function setRoomTab(tab) {
   activeRoomTab = ["main", "coders", "moonshot", "qa", "debug", "ui_studio", "press"].includes(tab) ? tab : "main";
@@ -1009,7 +1002,7 @@ function connectWs() {
         if (msg.payload.agentWork) snapshot.moonshot.agentWork = msg.payload.agentWork;
         renderAgents();
       } else if (msg.event === "dance_party") {
-        launchDanceParty(msg.payload);
+        // Ignored — modal permanently removed.
       } else if (msg.event === "phase" && snapshot) {
         snapshot.currentPhase = msg.payload.phase;
         snapshot.activeAgent = msg.payload.activeAgent;
