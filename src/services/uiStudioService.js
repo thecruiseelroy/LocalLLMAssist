@@ -180,7 +180,7 @@ const OLLAMA_URL = (process.env.OLLAMA_HOST || "http://127.0.0.1:11434").replace
 const PIXEL_QWEN_MODEL = process.env.UI_PIXEL_MODEL || "qwen3.5:0.8b";
 const CRAFT_QWEN_MODEL = process.env.UI_CRAFT_MODEL || "qwen3.5:0.8b";
 
-async function callLocalQwenUi({ model = CRAFT_QWEN_MODEL, systemPrompt, userPrompt, maxTokens = 900 }) {
+async function callLocalQwenUi({ model = CRAFT_QWEN_MODEL, systemPrompt, userPrompt, maxTokens = 900, temperature = 0.45 }) {
   if (process.env.NODE_ENV === "test") return { ok: false, error: "Test mode" };
   const modelsToTry = [...new Set([model, "qwen3.5:0.8b"])];
   for (const m of modelsToTry) {
@@ -190,7 +190,7 @@ async function callLocalQwenUi({ model = CRAFT_QWEN_MODEL, systemPrompt, userPro
         stream: false,
         keep_alive: "15m",
         options: {
-          temperature: 0.35,
+          temperature,
           num_ctx: 2048,
           num_predict: maxTokens,
         },
@@ -490,7 +490,8 @@ export async function runUiStudioCycle(trigger = "auto") {
         return { ok: false, error: "Skipped low-value critique" };
       }
 
-      postUiStudioMessage("pixel", pixelRes.text, { model: pixelRes.model, targetTab: targetTab.label });
+      const cleanPixelText = pixelRes.text.replace(/^```(?:markdown|md)?\s*\r?\n/i, "").replace(/\r?\n```\s*$/i, "").trim();
+      postUiStudioMessage("pixel", cleanPixelText, { model: pixelRes.model, targetTab: targetTab.label });
 
       // AGENT 2: CRAFT (Local Qwen Coder UI/CSS Engineer) — writes real, visibly impactful multi-rule CSS upgrades!
       const craftRes = await callLocalQwenUi({
@@ -550,10 +551,27 @@ export async function runUiStudioCycle(trigger = "auto") {
       }
 
       // Incrementally merge new/updated rules into the existing UI-STUDIO-AUTO stylesheet (never throws away prior work!)
-      const mergedInnerCss = mergeCssIncremental(existingInnerCss, extracted.css);
+      let mergedInnerCss = mergeCssIncremental(existingInnerCss, extracted.css);
       if (mergedInnerCss.trim() === existingInnerCss.trim()) {
-        postUiStudioMessage("touchqa", `🛑 Rejected no-op patch from @Craft — zero real CSS rules changed.`);
-        return { ok: false, error: "No-op CSS patch" };
+        // Craft copied existing rules verbatim — push it with higher creativity to make a real visible change instead of rejecting!
+        const freshRes = await callLocalQwenUi({
+          model: CRAFT_QWEN_MODEL,
+          maxTokens: 700,
+          temperature: 0.75,
+          systemPrompt:
+            "You are Craft. Your previous CSS was identical to existing rules. Write 4-6 NEW, visibly DIFFERENT CSS rules (new accent colors, stronger glow shadows, richer gradients, crisper borders, bolder typography) targeting real classes in public/index.html. Output ONLY a ```css fenced block.",
+          userPrompt: `Pixel's redesign:\n${cleanPixelText}\n\nReal selectors:\n${REAL_HUD_SELECTORS}`,
+        });
+        if (freshRes.ok) {
+          const freshExtracted = extractCssBlock(freshRes.text);
+          if (checkCssValid(freshExtracted.css).ok && validateUiStudioPatchSafety(freshExtracted.css, htmlContent).ok) {
+            extracted = { css: freshExtracted.css, summary: extracted.summary || "Applied bold fresh visual CSS upgrades." };
+            mergedInnerCss = mergeCssIncremental(existingInnerCss, extracted.css);
+          }
+        }
+        if (mergedInnerCss.trim() === existingInnerCss.trim()) {
+          return { ok: false, error: "No-op CSS patch" };
+        }
       }
       const newCssBlock = `${markerStart}\n${mergedInnerCss}\n${markerEnd}`;
       const craftSummary = extracted.summary || "Incrementally patched & improved 5-inch touchscreen layout & button polish.";
