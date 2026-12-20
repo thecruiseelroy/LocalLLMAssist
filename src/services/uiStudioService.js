@@ -239,8 +239,44 @@ function sanitizeCssSnippet(raw) {
   if (!raw) return "";
   return String(raw)
     .replace(/^\s*\/\/.*$/gm, "")
-    .replace(/\.left-nav\b/g, ".nav-rail")
+    .replace(/\.(?:jarvis-)?left-nav\b/g, ".nav-rail")
     .trim();
+}
+
+function validateUiStudioPatchSafety(patchCss, htmlContent) {
+  const rules = parseTopLevelCssRules(patchCss);
+  if (!rules.length) return { ok: false, error: "No valid CSS rules found in patch" };
+
+  // Gate 1: Block layout-destroying dimensions on structural 800x480 shell containers!
+  const protectedShell = /\b(html|body|\.kiosk-shell|\.top-bar|\.main-body|\.stage|\.panel|\.nav-rail)\b/;
+  for (const r of rules) {
+    if (protectedShell.test(r.selector)) {
+      if (/\b(height|min-height|max-height|min-width|width)\s*:\s*([1-9]\d{2,}px|100vh|100%)/i.test(r.body)) {
+        return { ok: false, error: `Blocked layout-breaking size on structural container "${r.selector}"` };
+      }
+      if (/\bdisplay\s*:\s*(none|grid)\b/i.test(r.body) && /\.(kiosk-shell|top-bar|main-body|nav-rail)\b/.test(r.selector)) {
+        return { ok: false, error: `Blocked display override on structural container "${r.selector}"` };
+      }
+    }
+    // Block absurd heights (>120px) on buttons/bars on a 480px screen
+    const hMatch = r.body.match(/\b(?:height|min-height)\s*:\s*(\d+)px/i);
+    if (hMatch && Number(hMatch[1]) > 120) {
+      return { ok: false, error: `Blocked oversized height (${hMatch[1]}px) on "${r.selector}" for 480px screen` };
+    }
+  }
+
+  // Gate 2: Verify class selectors ACTUALLY exist in public/index.html (no hallucinated fake classes!)
+  const classMatches = [...patchCss.matchAll(/\.([a-zA-Z][a-zA-Z0-9_-]+)/g)].map((m) => m[1]);
+  const uniqueClasses = [...new Set(classMatches)].filter((c) => !/^(active|hover|focus|hidden|ok|sub|warn|primary|secondary|danger|off|clean-row|big-tall)$/.test(c));
+  if (uniqueClasses.length) {
+    const realCount = uniqueClasses.filter((cls) => htmlContent.includes(cls)).length;
+    if (realCount === 0 || realCount / uniqueClasses.length < 0.5) {
+      const fake = uniqueClasses.filter((cls) => !htmlContent.includes(cls)).slice(0, 4).join(", .");
+      return { ok: false, error: `Blocked fake/non-existent HTML classes (.${fake}) — no real UI elements would change` };
+    }
+  }
+
+  return { ok: true, ruleCount: rules.length };
 }
 
 function extractCssBlock(text) {
@@ -412,7 +448,9 @@ export async function runUiStudioCycle(trigger = "auto") {
       }
 
       const cssPath = path.join(ROOT_DIR, "public", "styles.css");
+      const htmlPath = path.join(ROOT_DIR, "public", "index.html");
       const origCss = fs.readFileSync(cssPath, "utf8");
+      const htmlContent = fs.readFileSync(htmlPath, "utf8");
       const focusArea = UI_FOCUS_ROTATION[(num - 1) % UI_FOCUS_ROTATION.length];
       const targetTab = detectTargetTab(userGoal || focusArea);
 
@@ -502,8 +540,19 @@ export async function runUiStudioCycle(trigger = "auto") {
         return { ok: false, error: patchCheck.error || "No CSS block generated" };
       }
 
+      // TouchQA Anti-Breakage & Real-Selector Gate (blocks fake classes & layout-breaking 560px shell overrides!)
+      const safetyCheck = validateUiStudioPatchSafety(extracted.css, htmlContent);
+      if (!safetyCheck.ok) {
+        postUiStudioMessage("touchqa", `🛑 Rejected @Craft patch before applying: ${safetyCheck.error}`);
+        return { ok: false, error: safetyCheck.error };
+      }
+
       // Incrementally merge new/updated rules into the existing UI-STUDIO-AUTO stylesheet (never throws away prior work!)
       const mergedInnerCss = mergeCssIncremental(existingInnerCss, extracted.css);
+      if (mergedInnerCss.trim() === existingInnerCss.trim()) {
+        postUiStudioMessage("touchqa", `🛑 Rejected no-op patch from @Craft — zero real CSS rules changed.`);
+        return { ok: false, error: "No-op CSS patch" };
+      }
       const newCssBlock = `${markerStart}\n${mergedInnerCss}\n${markerEnd}`;
       const craftSummary = extracted.summary || "Incrementally patched & improved 5-inch touchscreen layout & button polish.";
 
