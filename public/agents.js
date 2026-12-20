@@ -76,26 +76,8 @@ const partyTitleEl = document.getElementById("partyTitle");
 const partyDocLink = document.getElementById("partyDocLink");
 document.getElementById("btnCloseParty")?.addEventListener("click", () => dancePartyOverlay?.classList.remove("show"));
 
-function launchDanceParty(payload) {
-  if (!dancePartyOverlay) return;
-  if (partyTitleEl) partyTitleEl.textContent = payload?.title || "New Moonshot Approved!";
-  if (partyDocLink) {
-    partyDocLink.href = payload?.docUrl || "#";
-    partyDocLink.style.display = payload?.docUrl ? "" : "none";
-  }
-  dancePartyOverlay.classList.add("show");
-  const colors = ["#00d0ff", "#e879f9", "#34d399", "#fbbf24", "#f472b6", "#a78bfa"];
-  for (let i = 0; i < 48; i++) {
-    const p = document.createElement("div");
-    p.className = "confetti-piece";
-    p.style.left = `${Math.random() * 100}vw`;
-    p.style.background = colors[i % colors.length];
-    p.style.animationDuration = `${2.2 + Math.random() * 2.5}s`;
-    p.style.animationDelay = `${Math.random() * 0.9}s`;
-    document.body.appendChild(p);
-    setTimeout(() => p.remove(), 5500);
-  }
-  setTimeout(() => dancePartyOverlay.classList.remove("show"), 9500);
+function launchDanceParty() {
+  // Disabled modal popup per owner preference — celebrations stay quietly in chat logs only.
 }
 
 function setRoomTab(tab) {
