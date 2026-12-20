@@ -183,7 +183,7 @@ async function callLocalQwenUi({ model = CRAFT_QWEN_MODEL, systemPrompt, userPro
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(90000),
+        signal: AbortSignal.timeout(150000),
       });
       if (!resp.ok) continue;
       const data = await resp.json();
@@ -385,11 +385,11 @@ export async function runUiStudioCycle(trigger = "auto") {
             .trim()
         : "";
 
-      // AGENT 1: PIXEL (Local Qwen UX Architect) — proposes a BOLD, FULL-SECTION UI OVERHAUL (no tiny tweaks!)
+      // AGENT 1: PIXEL (Local Qwen UX Architect) — proposes a BOLD, FULL-SECTION UI OVERHAUL (fast & punchy!)
       const focusArea = UI_FOCUS_ROTATION[(num - 1) % UI_FOCUS_ROTATION.length];
       const pixelRes = await callLocalQwenUi({
         model: PIXEL_QWEN_MODEL,
-        maxTokens: 500,
+        maxTokens: 300,
         systemPrompt:
           "You are Pixel, Principal UI/UX Designer for Atlas's 800x480 5-inch smart-home touchscreen inside #UI-STUDIO-ROOM. NO tiny 1-line micro-tweaks! Propose a BOLD, DRAMATIC, FULL-SECTION UI OVERHAUL that Sean will notice immediately across the screen — redesign button hierarchy, grid proportions, bold color-coded actions (cyan primary, emerald wake/on, crimson power/off, amber mute), rich dark-glass cards, crisp gradients, high-contrast typography, and sleek active/press states (strictly inside 800x480 with zero right-edge clipping). NEVER say 'no changes needed'. ALWAYS use ONLY the real HTML classes provided. Format in crisp Markdown: `### 🎨 Major UI Overhaul #N` + 4 concrete bullets (`- **What Looks Weak Now:** ...`, `- **Bold Redesign Plan:** ...`, `- **Visual & Layout Upgrades (3+ changes):** ...`, `- **Target Selectors for @Craft:** ...`).",
         userPrompt:
@@ -409,7 +409,7 @@ export async function runUiStudioCycle(trigger = "auto") {
       // AGENT 2: CRAFT (Local Qwen UI/CSS Engineer) — delivers bold, multi-rule full-section CSS upgrades inside strict 800x480 bounds!
       const craftRes = await callLocalQwenUi({
         model: CRAFT_QWEN_MODEL,
-        maxTokens: 1100,
+        maxTokens: 650,
         systemPrompt:
           "You are Craft, a Principal Embedded UI/CSS Designer for Atlas's 800x480 5-inch dark cyber-blue touchscreen. Make BIG, unmistakable visual upgrades — write 5 to 10 coordinated CSS rules implementing @Pixel's full-section overhaul (bold Stream Deck hardware-key styling, distinct color-coded states, rich layered gradients/shadows, crisp borders, strong typography hierarchy, and smooth :active feedback). Your CSS is INCREMENTALLY MERGED onto the existing stylesheet (all prior improvements stay intact). STRICT 800x480 RULES: (1) NEVER stretch buttons vertically to fill cards (no height:100% or flex:1 on buttons — use crisp Stream Deck key proportions 44-68px tall); (2) never exceed 800px width or clip off the right edge; keep min-width: 0 + box-sizing: border-box on flex/grid children. Return 3 short bullets summarizing the major visual changes, followed by pure valid CSS inside a single ```css fenced block. Never use JS or // comments. Keep background dark (#050a10 - #0a1624).",
         userPrompt:
