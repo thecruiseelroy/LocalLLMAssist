@@ -1556,6 +1556,8 @@ html, body {
   display: flex;
   align-items: center;
   gap: 5px;
+  background: rgba(15, 23, 45, 0.8);
+  border-color: rgba(255, 255,;
 }
 
 .jarvis-input-wrap .hud-input,
@@ -1986,7 +1988,7 @@ html, body {
 
 .jarvis-right .mic-btn:hover {
   background: radial-gradient(circle at 30% 30%, #ff8a8a, #c92a2a);
-  box-shadow: 0 0 25px rgba(207, 42, 42, 0.8), inset -5px -5px 10px rgba(0,0,0,0.;
+  box-shadow: 0 0 25px rgba(207, 42, 42, 0.8), inset -5px -5px 10px rgba(0,0,0,0.2);
 }
 
 .remote-grid .hud-card:hover {
@@ -2009,5 +2011,29 @@ html, body {
   left: -2px;
   right: -2px;
   bottom: -2px;
+}
+
+.jarvis-feed.active {
+  background: rgba(15, 23, 45, 0.6);
+  border-color: rgba(255, 255, 255, 0.8);
+  box-shadow: 0 0 20px rgba(0, 255, 136, 0.3), inset 0 0 20px rgba(0, 255, 136, 0.1);
+  color: #fff;
+}
+
+.jarvis-feed.active::before {
+  content: '';
+  position: absolute;
+  top: -2px;
+  left: -2px;
+  right: -2px;
+  bottom: -2px;
+  background: linear-gradient(135deg, rgba(0, 255, 136, 0.4), rgba(0, 255, 136, 0));
+  border-radius: 8px;
+}
+
+.jarvis-top .dash-light-bar {
+  background: linear-gradient(135deg, rgba(0, 242, 255, 0.9), rgba(0, 242, 255, 0.6));
+  border-color: rgba(0, 242, 255, 0.8);
+  box-shadow: 0 0 25px rgba(0, 242, 255, 0.7), inset 0 0 10px rgba(0, 242, 255, 0.3);
 }
 /* === UI-STUDIO-AUTO-END === */
