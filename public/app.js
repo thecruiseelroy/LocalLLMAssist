@@ -1116,3 +1116,24 @@ startCameraAndWakeLoops();
 setInterval(() => {
   if (!state.isThinking) refreshState();
 }, 20000);
+
+// Live UI Studio hook: instant tab switch for exact BEFORE/AFTER capture + zero-flash CSS hot-reload!
+(function connectUiStudioLiveSync() {
+  try {
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    const ws = new WebSocket(`${proto}://${location.host}/ws/agents`);
+    ws.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.event === "ui_studio_preview_tab" && msg.payload?.tab) {
+          const btn = document.querySelector(`.nav-btn[data-tab="${msg.payload.tab}"]`);
+          if (btn) btn.click();
+        } else if (msg.event === "ui_studio_css_reload") {
+          const link = document.querySelector('link[rel="stylesheet"][href*="/styles.css"]');
+          if (link) link.setAttribute("href", `/styles.css?v=${Date.now()}`);
+        }
+      } catch {}
+    };
+    ws.onclose = () => setTimeout(connectUiStudioLiveSync, 4000);
+  } catch {}
+})();

@@ -98,6 +98,7 @@ export function postUiStudioMessage(agentId, text, extra = {}) {
     model: extra.model || "",
     beforeShot: extra.beforeShot || "",
     afterShot: extra.afterShot || "",
+    targetTab: extra.targetTab || "",
   };
   st.messages.push(msg);
   saveUiStudioState(st);
@@ -367,6 +368,20 @@ function isPiRamHealthyForLocalQwen(minAvailMb = 750) {
   }
 }
 
+function detectTargetTab(text) {
+  const s = String(text || "").toLowerCase();
+  if (/remote-grid|dpad|vol-card|vol-strip|media-strip|apps-card|app-btn|\btv remote\b|\bremote tab\b/.test(s)) {
+    return { id: "remote", label: "TV REMOTE" };
+  }
+  if (/modes-grid|mode-tile|bulbs-strip|bulb-chip|swatch|lights-top|\blights tab\b|\blights & climate\b/.test(s)) {
+    return { id: "lights", label: "LIGHTS" };
+  }
+  if (/climate-grid|thermo-card|dial-btn|\bclimate tab\b/.test(s)) {
+    return { id: "climate", label: "CLIMATE" };
+  }
+  return { id: "jarvis", label: "ATLAS HUD" };
+}
+
 export async function runUiStudioCycle(trigger = "auto") {
   if (uiCyclePromise) return uiCyclePromise;
   uiCyclePromise = (async () => {
@@ -390,6 +405,14 @@ export async function runUiStudioCycle(trigger = "auto") {
 
       const cssPath = path.join(ROOT_DIR, "public", "styles.css");
       const origCss = fs.readFileSync(cssPath, "utf8");
+      const focusArea = UI_FOCUS_ROTATION[(num - 1) % UI_FOCUS_ROTATION.length];
+      const targetTab = detectTargetTab(userGoal || focusArea);
+
+      // Switch 5-inch kiosk to the EXACT tab being upgraded before snapping BEFORE!
+      if (process.platform === "linux") {
+        broadcastRoomEvent("ui_studio_preview_tab", { tab: targetTab.id });
+        await new Promise((r) => setTimeout(r, 1200));
+      }
       const beforeShot = await captureUiShot(`pass-${num}-before.png`);
 
       const markerStart = "/* === UI-STUDIO-AUTO-START === */";
@@ -402,7 +425,6 @@ export async function runUiStudioCycle(trigger = "auto") {
         : "";
 
       // AGENT 1: PIXEL (Local Qwen UX Architect) — proposes a BOLD, FULL-SECTION UI OVERHAUL (fast & punchy!)
-      const focusArea = UI_FOCUS_ROTATION[(num - 1) % UI_FOCUS_ROTATION.length];
       const pixelRes = await callLocalQwenUi({
         model: PIXEL_QWEN_MODEL,
         maxTokens: 300,
@@ -420,7 +442,7 @@ export async function runUiStudioCycle(trigger = "auto") {
         return { ok: false, error: "Skipped low-value critique" };
       }
 
-      postUiStudioMessage("pixel", pixelRes.text, { model: pixelRes.model, beforeShot });
+      postUiStudioMessage("pixel", pixelRes.text, { model: pixelRes.model, beforeShot, targetTab: targetTab.label });
 
       // AGENT 2: CRAFT (Local Qwen UI/CSS Engineer) — delivers bold, multi-rule full-section CSS upgrades inside strict 800x480 bounds!
       const craftRes = await callLocalQwenUi({
@@ -515,12 +537,17 @@ export async function runUiStudioCycle(trigger = "auto") {
         pushed = pu.ok;
       }
 
-      // Gently refresh Firefox kiosk so Sean sees the new UI on his 5-inch screen immediately, then snap AFTER screenshot!
+      // Hot-reload CSS in Firefox kiosk (zero restart flash!) on the EXACT changed tab & snap AFTER screenshot!
       let afterShot = "";
+      const finalTab = detectTargetTab(extracted.css || focusArea);
       if (process.platform === "linux") {
-        await execSafe("pkill", ["-f", "firefox.*4111"], { timeout: 4000 });
-        await new Promise((r) => setTimeout(r, 5500));
+        broadcastRoomEvent("ui_studio_css_reload", { v: Date.now() });
+        broadcastRoomEvent("ui_studio_preview_tab", { tab: finalTab.id });
+        await new Promise((r) => setTimeout(r, 1500));
         afterShot = await captureUiShot(`pass-${num}-after.png`);
+        if (finalTab.id !== "jarvis") {
+          broadcastRoomEvent("ui_studio_preview_tab", { tab: "jarvis" });
+        }
       }
 
       distributeCoopEqualBonus({
@@ -542,10 +569,11 @@ export async function runUiStudioCycle(trigger = "auto") {
       }
       saveUiStudioState(doneSt);
 
+      const changedSelectors = parseTopLevelCssRules(extracted.css).map((r) => `\`${r.selector}\``).slice(0, 8).join(", ");
       postUiStudioMessage(
         "touchqa",
-        `### ✅ UI Upgrade #${num} Verified & Live on 5-Inch Screen (\`${commitHash || "local"}\`)\n- **Checks:** CSS Valid ✓ • DOM Bindings ✓ • \`ALL_SMOKE_TESTS_PASSED\` ✓\n- **Release:** ${pushed ? "Pushed to GitHub `origin/main` ✓" : "Saved locally"} • Reloaded 5-inch touchscreen!\n- **Reward:** Equal Co-Op bonus shared with the team!`,
-        { type: "deployed", commitHash, model: "touch-qa", beforeShot, afterShot }
+        `### ✅ UI Upgrade #${num} Verified & Live on **${finalTab.label}** (\`${commitHash || "local"}\`)\n- **Changed Selectors:** ${changedSelectors || "`public/styles.css`"}\n- **Checks:** CSS Valid ✓ • DOM Bindings ✓ • \`ALL_SMOKE_TESTS_PASSED\` ✓\n- **Release:** ${pushed ? "Pushed to GitHub `origin/main` ✓" : "Saved locally"} • Live hot-reloaded on 5-inch screen!\n- **Reward:** Equal Co-Op bonus shared with the team!`,
+        { type: "deployed", commitHash, model: "touch-qa", beforeShot, afterShot, targetTab: finalTab.label }
       );
 
       escalateToExecutivePressRoom({
