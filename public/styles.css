@@ -2107,8 +2107,8 @@ html, body {
 
 #UI-STUDIO-ROOM .hud-card {
   grid-column: span 3;
-  background: linear-gradient(180deg, rgba(0, 255, 136, 0.05) 0%, rgba(0, 255, 136, 0.01) 100%);
-  border: 2px solid rgba(0, 255, 136, 0.2);
+  background: rgba(15, 23, 42, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 16px;
   padding: 20px;
   display: flex;
@@ -2116,6 +2116,9 @@ html, body {
   justify-content: space-between;
   position: relative;
   overflow: hidden;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.5), inset 0 0 20px rgba(0, 255, 136, 0.05);
 }
 
 #UI-STUDIO-ROOM .hud-card::after {
@@ -2125,7 +2128,7 @@ html, body {
   left: 0;
   right: 0;
   bottom: 0;
-  background: radial-gradient(circle, rgba(0, 255, 136, 0.1) 0%, transparent 70%);
+  background: radial-gradient(circle at center, rgba(0, 255, 136, 0.08) 0%, transparent 70%);
 }
 
 #UI-STUDIO-ROOM .hud-card h2 {
@@ -2149,5 +2152,23 @@ html, body {
   border-radius: 8px;
   padding: 20px 0;
   font-size: 24px;
+}
+
+#UI-STUDIO-ROOM .jarvis-right {
+  flex: 1;
+  padding: 15px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.03) 0%, rgba(255, 255, 255, 0.01) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+#UI-STUDIO-ROOM .jarvis-right .mic-btn {
+  width: 60px;
+  height: 60px;
+  background: linear-gradient(135deg, #ff9a9e 0%, #fecfef 9;
 }
 /* === UI-STUDIO-AUTO-END === */
