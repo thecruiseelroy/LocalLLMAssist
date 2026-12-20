@@ -178,11 +178,11 @@ async function captureUiShot(filename) {
 
 const OLLAMA_URL = (process.env.OLLAMA_HOST || "http://127.0.0.1:11434").replace(/\/$/, "");
 const PIXEL_QWEN_MODEL = process.env.UI_PIXEL_MODEL || "qwen3.5:0.8b";
-const CRAFT_QWEN_MODEL = process.env.UI_CRAFT_MODEL || "qwen2.5-coder:1.5b";
+const CRAFT_QWEN_MODEL = process.env.UI_CRAFT_MODEL || "qwen3.5:0.8b";
 
 async function callLocalQwenUi({ model = CRAFT_QWEN_MODEL, systemPrompt, userPrompt, maxTokens = 900 }) {
   if (process.env.NODE_ENV === "test") return { ok: false, error: "Test mode" };
-  const modelsToTry = [...new Set([model, "qwen2.5-coder:1.5b", "qwen3.5:0.8b"])];
+  const modelsToTry = [...new Set([model, "qwen3.5:0.8b"])];
   for (const m of modelsToTry) {
     try {
       const payload = {
