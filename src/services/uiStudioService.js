@@ -397,9 +397,6 @@ export async function runUiStudioCycle(trigger = "auto") {
   if (uiCyclePromise) return uiCyclePromise;
   uiCyclePromise = (async () => {
     try {
-      if (trigger === "auto" && !isPiRamHealthyForLocalQwen(400)) {
-        return { ok: false, skipped: "low_ram_guard" };
-      }
       const st = loadUiStudioState();
       const num = (st.roundCount || 0) + 1;
       const pendingDirs = (st.directives || []).filter((d) => !d.handled);
