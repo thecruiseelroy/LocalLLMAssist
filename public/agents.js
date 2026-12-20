@@ -556,28 +556,35 @@ function renderMessages() {
       els.chatScroll.innerHTML = uiBanner;
       return;
     }
+    const afterByPass = {};
+    for (const msg of msgs) {
+      const mAfter = String(msg.afterShot || "").match(/pass-(\d+)-after\.png/i);
+      if (mAfter) afterByPass[mAfter[1]] = msg.afterShot;
+    }
     els.chatScroll.innerHTML =
       uiBanner +
       msgs
         .map((m) => {
           const timeStr = m.ts ? new Date(m.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
           const tag = m.model ? ` • ${m.model}` : "";
+          const mBefore = String(m.beforeShot || "").match(/pass-(\d+)-before\.png/i);
+          const pairedAfter = m.afterShot || (mBefore ? afterByPass[mBefore[1]] || "" : "");
           const shotsHtml =
-            m.beforeShot || m.afterShot
-              ? `<div class="ui-shots-pair" data-before="${esc(m.beforeShot || "")}" data-after="${esc(m.afterShot || "")}" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:6px 0 10px;cursor:zoom-in" title="Click to enlarge & compare BEFORE vs AFTER">
+            m.beforeShot || pairedAfter
+              ? `<div class="ui-shots-pair" data-before="${esc(m.beforeShot || "")}" data-after="${esc(pairedAfter)}" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:6px 0 10px;cursor:zoom-in" title="Click to enlarge & compare BEFORE vs AFTER">
                   ${
                     m.beforeShot
                       ? `<div style="background:#07101c;border:1px solid #264869;border-radius:10px;padding:6px">
-                          <div style="font-size:0.75rem;font-weight:800;color:#93c5fd;margin-bottom:4px">📸 BEFORE <span style="opacity:0.7;font-weight:600">(click to compare)</span></div>
+                          <div style="font-size:0.75rem;font-weight:800;color:#93c5fd;margin-bottom:4px">📸 BEFORE <span style="opacity:0.7;font-weight:600">${pairedAfter ? "(click for merged slider)" : "(capturing AFTER...)"}</span></div>
                           <img src="${esc(m.beforeShot)}" alt="Before UI Upgrade" style="width:100%;border-radius:6px;display:block;border:1px solid #16304a" loading="lazy" />
                         </div>`
                       : ""
                   }
                   ${
-                    m.afterShot
+                    pairedAfter
                       ? `<div style="background:#07101c;border:1px solid #10b981;border-radius:10px;padding:6px">
-                          <div style="font-size:0.75rem;font-weight:800;color:#34d399;margin-bottom:4px">✨ AFTER (LIVE ON 5&quot; SCREEN) <span style="opacity:0.7;font-weight:600">(click to compare)</span></div>
-                          <img src="${esc(m.afterShot)}" alt="After UI Upgrade" style="width:100%;border-radius:6px;display:block;border:1px solid #16304a" loading="lazy" />
+                          <div style="font-size:0.75rem;font-weight:800;color:#34d399;margin-bottom:4px">✨ AFTER (LIVE ON 5&quot; SCREEN) <span style="opacity:0.7;font-weight:600">(click for merged slider)</span></div>
+                          <img src="${esc(pairedAfter)}" alt="After UI Upgrade" style="width:100%;border-radius:6px;display:block;border:1px solid #16304a" loading="lazy" />
                         </div>`
                       : ""
                   }
