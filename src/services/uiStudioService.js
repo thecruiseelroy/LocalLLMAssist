@@ -354,10 +354,26 @@ function mergeCssIncremental(existingInnerCss, patchCss) {
     .join("\n\n");
 }
 
+function isPiRamHealthyForLocalQwen(minAvailMb = 750) {
+  if (process.platform !== "linux") return true;
+  try {
+    const raw = fs.readFileSync("/proc/meminfo", "utf8");
+    const m = raw.match(/MemAvailable:\s+(\d+)\s+kB/);
+    if (!m) return true;
+    const availMb = Math.round(Number(m[1]) / 1024);
+    return availMb >= minAvailMb;
+  } catch {
+    return true;
+  }
+}
+
 export async function runUiStudioCycle(trigger = "auto") {
   if (uiCyclePromise) return uiCyclePromise;
   uiCyclePromise = (async () => {
     try {
+      if (trigger === "auto" && !isPiRamHealthyForLocalQwen(750)) {
+        return { ok: false, skipped: "low_ram_guard" };
+      }
       const st = loadUiStudioState();
       const num = (st.roundCount || 0) + 1;
       const pendingDirs = (st.directives || []).filter((d) => !d.handled);
