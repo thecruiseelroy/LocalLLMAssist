@@ -169,11 +169,11 @@ async function captureUiShot(filename) {
 
 const OLLAMA_URL = (process.env.OLLAMA_HOST || "http://127.0.0.1:11434").replace(/\/$/, "");
 const PIXEL_QWEN_MODEL = process.env.UI_PIXEL_MODEL || "qwen3.5:0.8b";
-const CRAFT_QWEN_MODEL = process.env.UI_CRAFT_MODEL || "qwen3.5:0.8b";
+const CRAFT_QWEN_MODEL = process.env.UI_CRAFT_MODEL || "qwen2.5-coder:1.5b";
 
 async function callLocalQwenUi({ model = CRAFT_QWEN_MODEL, systemPrompt, userPrompt, maxTokens = 900 }) {
   if (process.env.NODE_ENV === "test") return { ok: false, error: "Test mode" };
-  const modelsToTry = [...new Set([model, "qwen3.5:0.8b"])];
+  const modelsToTry = [...new Set([model, "qwen2.5-coder:1.5b", "qwen3.5:0.8b"])];
   for (const m of modelsToTry) {
     try {
       const payload = {
@@ -600,10 +600,29 @@ export async function runUiStudioCycle(trigger = "auto") {
       if (process.platform === "linux") {
         broadcastRoomEvent("ui_studio_css_reload", { v: Date.now() });
         broadcastRoomEvent("ui_studio_preview_tab", { tab: finalTab.id });
-        await new Promise((r) => setTimeout(r, 1500));
+        await new Promise((r) => setTimeout(r, 1800));
         afterShot = await captureUiShot(`pass-${num}-after.png`);
         if (finalTab.id !== "jarvis") {
           broadcastRoomEvent("ui_studio_preview_tab", { tab: "jarvis" });
+        }
+
+        // Gate 3: REAL VISUAL PROOF — compare BEFORE vs AFTER PNG bytes/size! If identical, roll back & reject!
+        const beforeFile = path.join(UI_SHOTS_DIR, `pass-${num}-before.png`);
+        const afterFile = path.join(UI_SHOTS_DIR, `pass-${num}-after.png`);
+        if (fs.existsSync(beforeFile) && fs.existsSync(afterFile)) {
+          const bufA = fs.readFileSync(beforeFile);
+          const bufB = fs.readFileSync(afterFile);
+          const byteDiff = Math.abs(bufA.length - bufB.length);
+          const isIdentical = bufA.equals(bufB) || byteDiff < 120;
+          if (isIdentical) {
+            fs.writeFileSync(cssPath, origCss, "utf8");
+            broadcastRoomEvent("ui_studio_css_reload", { v: Date.now() });
+            postUiStudioMessage(
+              "touchqa",
+              `🛑 Rolled back UI pass #${num}: BEFORE and AFTER screenshots were visually identical (${byteDiff}B diff) — only real, visible UI upgrades are allowed to ship!`
+            );
+            return { ok: false, rolledBack: true, reason: "no_visual_diff" };
+          }
         }
       }
 
