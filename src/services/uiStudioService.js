@@ -368,17 +368,17 @@ export async function runUiStudioCycle(trigger = "auto") {
             .trim()
         : "";
 
-      // AGENT 1: PIXEL (Local Qwen UX Architect) — proposes a MAJOR, concrete UI upgrade (no generic filler!)
+      // AGENT 1: PIXEL (Local Qwen UX Architect) — proposes a BOLD, FULL-SECTION UI OVERHAUL (no tiny tweaks!)
       const focusArea = UI_FOCUS_ROTATION[(num - 1) % UI_FOCUS_ROTATION.length];
       const pixelRes = await callLocalQwenUi({
         model: PIXEL_QWEN_MODEL,
-        maxTokens: 320,
+        maxTokens: 500,
         systemPrompt:
-          "You are Pixel, a Lead Product Designer for Atlas's 800x480 5-inch smart-home touchscreen inside #UI-STUDIO-ROOM. Propose ONE major, visibly noticeable UI upgrade (better button proportions, cleaner Remote/Lights/HUD alignment, stronger visual hierarchy, color contrast, card polish, or zero right-edge clipping). NEVER say 'no changes needed' and NEVER talk about 'thumb-zone' filler. ALWAYS use ONLY the real HTML classes provided. Format in crisp Markdown: `### 🎨 UI Upgrade Proposal #N` + 3 concrete bullets (`- **UI Issue:** ...`, `- **Major Design Upgrade:** ...`, `- **Target Selectors for @Craft:** ...`).",
+          "You are Pixel, Principal UI/UX Designer for Atlas's 800x480 5-inch smart-home touchscreen inside #UI-STUDIO-ROOM. NO tiny 1-line micro-tweaks! Propose a BOLD, DRAMATIC, FULL-SECTION UI OVERHAUL that Sean will notice immediately across the screen — redesign button hierarchy, grid proportions, bold color-coded actions (cyan primary, emerald wake/on, crimson power/off, amber mute), rich dark-glass cards, crisp gradients, high-contrast typography, and sleek active/press states (strictly inside 800x480 with zero right-edge clipping). NEVER say 'no changes needed'. ALWAYS use ONLY the real HTML classes provided. Format in crisp Markdown: `### 🎨 Major UI Overhaul #N` + 4 concrete bullets (`- **What Looks Weak Now:** ...`, `- **Bold Redesign Plan:** ...`, `- **Visual & Layout Upgrades (3+ changes):** ...`, `- **Target Selectors for @Craft:** ...`).",
         userPrompt:
           (userGoal
             ? `Sean's direct UI priority (TOP PRIORITY): "${userGoal}"\n`
-            : `Assigned UI Area for Pass #${num}: ${focusArea}\n`) +
+            : `Assigned Full-Section Overhaul for Pass #${num}: ${focusArea}\n`) +
           `\nReal HTML selectors in public/index.html:\n${REAL_HUD_SELECTORS}\n\n` +
           `Existing UI-Studio CSS rules (tail):\n${(existingInnerCss || "(none yet)").slice(-1000)}`,
       });
@@ -389,12 +389,12 @@ export async function runUiStudioCycle(trigger = "auto") {
 
       postUiStudioMessage("pixel", pixelRes.text, { model: pixelRes.model });
 
-      // AGENT 2: CRAFT (Local Qwen UI/CSS Engineer) — incrementally patches/extends the existing stylesheet with strict 800x480 anti-overflow!
+      // AGENT 2: CRAFT (Local Qwen UI/CSS Engineer) — delivers bold, multi-rule full-section CSS upgrades inside strict 800x480 bounds!
       const craftRes = await callLocalQwenUi({
         model: CRAFT_QWEN_MODEL,
-        maxTokens: 700,
+        maxTokens: 1600,
         systemPrompt:
-          "You are Craft, a senior embedded touchscreen CSS engineer for an 800x480 5-inch dark cyber-blue display (Atlas). DO NOT rewrite the whole stylesheet — your CSS will be INCREMENTALLY MERGED into the existing stylesheet, keeping all prior working rules intact. STRICT 800x480 CONTAINMENT: NEVER set large min-width (>75px) or huge horizontal padding (>12px) on buttons/cards that could clip off the right edge; always use min-width: 0 and box-sizing: border-box on flex/grid children. Return 2 short bullets explaining the visual upgrade, followed by pure valid CSS inside a single ```css fenced block. Never use JS or // comments. Keep background dark (#050a10 - #0a1624).",
+          "You are Craft, a Principal Embedded UI/CSS Designer for Atlas's 800x480 5-inch dark cyber-blue touchscreen. Make BIG, unmistakable visual upgrades — write 5 to 10 coordinated CSS rules implementing @Pixel's full-section overhaul (bold button styling, distinct color-coded states, rich layered gradients/shadows, crisp borders, strong typography hierarchy, and smooth :active feedback). Your CSS is INCREMENTALLY MERGED onto the existing stylesheet (all prior improvements stay intact). STRICT 800x480 ANTI-CLIPPING RULE: never exceed 800px width, never set min-width > 75px or horizontal padding > 12px on buttons/cards, and keep min-width: 0 + box-sizing: border-box on flex/grid children. Return 3 short bullets summarizing the major visual changes, followed by pure valid CSS inside a single ```css fenced block. Never use JS or // comments. Keep background dark (#050a10 - #0a1624).",
         userPrompt:
           `Pixel's critique:\n${pixelRes.text}\n\n` +
           (userGoal ? `Sean's priority: ${userGoal}\n` : "") +
