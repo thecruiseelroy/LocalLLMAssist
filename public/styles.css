@@ -1412,8 +1412,9 @@ html, body {
   max-width: 800px;
   display: flex;
   flex-direction: column;
-  background: radial-gradient(circle at 50% 0%, #0d1f33 0%, var(--bg-dark) 70%);
+  background: #0f172a;
   overflow: hidden;
+  border-radius: 16px;
 }
 
 .top-bar {
@@ -1424,11 +1425,13 @@ html, body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 4px 12px;
-  background: rgba(10, 22, 36, 0.9);
+  padding: 8px 20px;
+  background: rgba(30, 41, 59, 0.8);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   overflow: hidden;
   color: #e0f2fe;
+  backdrop-filter: blur(10px);
+  border-radius: 16px;
 }
 
 .main-body {
@@ -1437,6 +1440,10 @@ html, body {
   min-width: 0;
   display: flex;
   overflow: hidden;
+  background: #0b1120;
+  position: relative;
+  overflow-y: auto;
+  padding-bottom: 140px;
 }
 
 .stage {
@@ -2330,5 +2337,17 @@ html, body {
 
 #UI-STUDIO-ROOM .face-card .jarvis-right::before {
   content
+}
+
+.kiosk-shell::before {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  right: -4px;
+  bottom: -4px;
+  background: radial-gradient(ellipse at var(--color-glow-x) var(--color-glow-y), rgba(255, 165, 0, 0.15), transparent 70%);
+  border-radius: 16px;
+  pointer-events: none;
 }
 /* === UI-STUDIO-AUTO-END === */
