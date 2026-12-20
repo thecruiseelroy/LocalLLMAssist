@@ -2035,7 +2035,7 @@ html, body {
   left: -2px;
   right: -2px;
   bottom: -2px;
-  background: linear-gradient(135deg, rgba(0, 255, 136, 0.4), rgba(0, 255, 13;
+  background: linear-gradient(135deg, rgba(0, 255, 136, 0.4), rgba(0, 255, 136, 0.8));
   border-radius: 8px;
 }
 
@@ -2051,7 +2051,8 @@ html, body {
 }
 
 .top-bar.active {
-  background: linear-gradient(135deg, rgba(0, 255, 136, 0.9), rgba(0, 255, 136, 0.7));
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.7));
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
 }
 
 .tv-switcher.active {
