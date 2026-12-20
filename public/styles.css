@@ -2095,4 +2095,59 @@ html, body {
   border-color: rgba(0, 255, 136, 0.8);
   box-shadow: 0 0 25px rgba(0, 255, 136, 0.7), inset 0 0 10px rgba(0, 255, 136,;
 }
+
+#UI-STUDIO-ROOM .remote-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 10px;
+  background: rgba(0, 0, 0, 0.5);
+  border-radius: 12px;
+}
+
+#UI-STUDIO-ROOM .hud-card {
+  grid-column: span 3;
+  background: linear-gradient(180deg, rgba(0, 255, 136, 0.05) 0%, rgba(0, 255, 136, 0.01) 100%);
+  border: 2px solid rgba(0, 255, 136, 0.2);
+  border-radius: 16px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: relative;
+  overflow: hidden;
+}
+
+#UI-STUDIO-ROOM .hud-card::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: radial-gradient(circle, rgba(0, 255, 136, 0.1) 0%, transparent 70%);
+}
+
+#UI-STUDIO-ROOM .hud-card h2 {
+  margin: 0 0 8px 0;
+  font-size: 24px;
+  color: #fff;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+}
+
+#UI-STUDIO-ROOM .hud-card p {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 14px;
+}
+
+#UI-STUDIO-ROOM .dpad-btn.ok {
+  grid-column: span 3;
+  background: linear-gradient(135deg, #ff9a9e 0%, #fecfef 99%, #fecfef 100%);
+  border: none;
+  border-radius: 8px;
+  padding: 20px 0;
+  font-size: 24px;
+}
 /* === UI-STUDIO-AUTO-END === */
