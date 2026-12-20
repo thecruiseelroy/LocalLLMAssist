@@ -2336,7 +2336,14 @@ html, body {
 }
 
 #UI-STUDIO-ROOM .face-card .jarvis-right::before {
-  content
+  content: '';
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  right: 5px;
+  bottom: 5px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
 }
 
 .kiosk-shell::before {
@@ -2349,5 +2356,9 @@ html, body {
   background: radial-gradient(ellipse at var(--color-glow-x) var(--color-glow-y), rgba(255, 165, 0, 0.15), transparent 70%);
   border-radius: 16px;
   pointer-events: none;
+}
+
+#UI-STUDIO-ROOM .face-card .jarvis-right::after {
+  content: '';
 }
 /* === UI-STUDIO-AUTO-END === */
