@@ -1470,12 +1470,13 @@ html, body {
   flex-direction: column;
   gap: 5px;
   padding: 8px 0;
-  background: linear-gradient(180deg, #050a10 0%, #0a1624 100%);
+  background: linear-gradient(180deg, rgba(255,255,255,0.1), rgba(255,255,255,0.05));
   border-right: 1px solid var(--border-glow);
   overflow: hidden;
   color: rgba(255, 255, 255, 0.95);
   font-family: 'Courier New', monospace;
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255,255,255,0.1);
 }
 
 .nav-btn {
@@ -1488,25 +1489,27 @@ html, body {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  padding: 4px 2px;
+  padding: 8px 16px;
   font-size: 9px;
-  font-weight: 800;
+  font-weight: 500;
   letter-spacing: 0.4px;
   text-transform: uppercase;
-  border-radius: 9px;
-  color: var(--text-main);
+  border-radius: 4px;
+  color: #333;
   background: rgba(10, 22, 36, 0.8);
   border: 1px solid var(--border-glow);
   border-left: 3px solid rgba(0, 240, 255, 0.25);
   touch-action: manipulation;
+  text-decoration: none;
+  transition: all 0.2s ease;
 }
 
 .nav-btn.active {
-  background: linear-gradient(90deg, rgba(0, 240, 255, 0.24) 0%, rgba(10, 22, 36, 0.95) 100%);
+  background: linear-gradient(90deg, #ffffff, #e0e0e0);
   border-color: var(--cyber-blue);
   border-left: 4px solid var(--cyber-blue);
   color: #ffffff;
-  box-shadow: 0 0 12px var(--cyber-blue-glow);
+  box-shadow: 0 0 15px rgba(255, 255, 255, 0.4), inset 0 0 10px rgba(255, 255, 255, 0.2);
 }
 
 .jarvis-bmo-layout {
@@ -2396,5 +2399,50 @@ html, body {
   background: linear-gradient(to bottom right, #4facfe, #00f2fe);
   border-radius: 8px;
   position: relative;
+}
+
+.nav-btn::before {
+  content: '';
+  position: absolute;
+  top: -2px;
+  left: -2px;
+  right: -2px;
+  bottom: -2px;
+  background: linear-gradient(90deg, #ffffff, #e0e0e0);
+  border-radius: 4px;
+}
+
+.nav-btn.active::before {
+  background: linear-gradient(90deg, #ff9900, #ff6600);
+}
+
+.tv-switcher-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 32px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 50%;
+  color: white;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.tv-switcher-pill::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  background: linear-gradient(180deg, rgba(255, 165, 0, 0.4), transparent);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.tv-switcher-pill.active::before {
+  background: linear-gradient(180deg, rgba(255, 165, 0, 0.9), transparent);
 }
 /* === UI-STUDIO-AUTO-END === */
