@@ -1,107 +1,100 @@
 export default {
   id: "jarvis-arcmind-proactive-graph-routi",
-  title: "ArcMind Graph Routine Engine",
+  title: "ArcMind Routine Engine",
   icon: "⚡",
-  description: "Traverses local contextual graph nodes to proactively orchestrate Sean's lights, media, climate, and web context.",
+  description: "Proactively evaluates habit graph nodes to automate lighting, thermostat, and media routines for Sean.",
   voiceTriggers: [
-    "run proactive graph",
-    "activate arc mind",
-    "arcmind evening routine",
-    "start intelligent flow"
+    "run proactive routine",
+    "trigger evening flow",
+    "arcmind auto routine",
+    "start night transition",
+    "optimise home state"
   ],
-  hudButton: { label: "ArcMind Flow", icon: "⚡", color: "#00d0ff" },
+  hudButton: {
+    label: "ArcMind Flow",
+    icon: "⚡",
+    color: "#00d0ff"
+  },
 
   async execute(ctx) {
     const rawQuery = (ctx.query || "").toLowerCase();
-    const currentState = ctx.store?.get?.() || {};
-
-    // Static low-overhead contextual graph nodes for Pi 5 execution
-    const routineGraph = {
-      movie: {
-        targetMode: "movie",
-        targetThermostat: "movie_night",
-        tvApp: "netflix",
-        brightness: 25,
-        colorHex: "#00d0ff",
-        searchQuery: "top trending sci-fi movies streaming tonight",
-        hudMood: "cinema",
-        speech: "ArcMind graph target matched: Movie Night. Dimming lights to 25%, initiating Netflix, and tuning climate to movie comfort."
-      },
-      relax: {
-        targetMode: "relax",
-        targetThermostat: "home_comfort",
-        tvApp: "youtube",
-        brightness: 45,
-        colorHex: "#ffaa00",
-        searchQuery: "ambient relax music live",
-        hudMood: "chill",
-        speech: "ArcMind graph routing active: Evening Relax flow engaged. Lighting warmed, climate stabilized, YouTube ready."
-      },
-      focus: {
-        targetMode: "focus",
-        targetThermostat: "home_comfort",
+    const currentHour = new Date().getHours();
+    
+    // Static graph transition nodes (lightweight determinism for Pi 5)
+    const habitGraph = {
+      morning: {
+        node: "morning_warmup",
+        lightMode: "energize",
+        brightness: 85,
+        thermostat: "morning_warmup",
         tvApp: null,
+        speech: "Good morning Sean. Ambient lights set to energize and heating boosted for your start.",
+        hudMood: "happy"
+      },
+      work: {
+        node: "focus_session",
+        lightMode: "focus",
         brightness: 90,
-        colorHex: "#ffffff",
-        searchQuery: null,
-        hudMood: "tactical",
-        speech: "ArcMind focus node activated. Lights set to maximum daylight, climate optimized for deep work."
+        thermostat: "home_comfort",
+        tvApp: null,
+        speech: "ArcMind focus node engaged. Task lighting optimized and climate balanced.",
+        hudMood: "tactical"
+      },
+      evening: {
+        node: "evening_relax",
+        lightMode: "relax",
+        brightness: 45,
+        thermostat: "movie_night",
+        tvApp: "youtube",
+        speech: "Evening transition activated. Dimming living room lights and opening YouTube.",
+        hudMood: "chill"
+      },
+      night: {
+        node: "cinema_winddown",
+        lightMode: "movie",
+        brightness: 20,
+        thermostat: "sleep",
+        tvApp: "netflix",
+        speech: "Cinema wind-down initiated. Lights dimmed to movie mode, lower temp set, launch initiated.",
+        hudMood: "cinema"
       }
     };
 
-    // Determine target node based on query keywords or current light mode inference
-    let nodeKey = "relax";
-    if (rawQuery.includes("movie") || rawQuery.includes("film") || rawQuery.includes("cinema")) {
-      nodeKey = "movie";
-    } else if (rawQuery.includes("focus") || rawQuery.includes("work") || rawQuery.includes("code")) {
-      nodeKey = "focus";
-    } else if (rawQuery.includes("evening") || rawQuery.includes("night") || rawQuery.includes("relax")) {
-      nodeKey = "relax";
-    } else if (currentState.lights?.mode === "movie") {
-      nodeKey = "relax"; // proactive transition
+    // Determine target node based on query keywords or hour fallback
+    let targetKey = "evening";
+    if (rawQuery.includes("morning") || (currentHour >= 6 && currentHour < 11)) {
+      targetKey = "morning";
+    } else if (rawQuery.includes("focus") || rawQuery.includes("work") || (currentHour >= 11 && currentHour < 17)) {
+      targetKey = "work";
+    } else if (rawQuery.includes("night") || rawQuery.includes("sleep") || currentHour >= 22 || currentHour < 6) {
+      targetKey = "night";
     }
 
-    const targetNode = routineGraph[nodeKey];
+    const activeNode = habitGraph[targetKey];
 
-    // Execution step 1: Intelligent Lighting Adjustment
-    if (ctx.controlLights) {
-      await ctx.controlLights({
+    // Execute environment controls in parallel for zero latency
+    const actions = [
+      ctx.controlLights({
         target: "Living Room",
-        mode: targetNode.targetMode,
-        brightness: targetNode.brightness,
-        colorHex: targetNode.colorHex
-      });
+        mode: activeNode.lightMode,
+        brightness: activeNode.brightness,
+        colorHex: "#00d0ff"
+      }),
+      ctx.controlThermostat({
+        routine: activeNode.thermostat
+      })
+    ];
+
+    if (activeNode.tvApp && ctx.tvService) {
+      actions.push(ctx.tvService.launchApp(activeNode.tvApp));
     }
 
-    // Execution step 2: Thermostat Synchronization
-    if (ctx.controlThermostat) {
-      await ctx.controlThermostat({
-        routine: targetNode.targetThermostat
-      });
-    }
-
-    // Execution step 3: Media App Launching if node calls for it
-    if (targetNode.tvApp && ctx.tvService?.launchApp) {
-      await ctx.tvService.launchApp(targetNode.tvApp);
-    }
-
-    // Optional contextual lookup via Searxng without blocking execution flow
-    let contextualSnippet = "";
-    if (targetNode.searchQuery && ctx.searchSearxng) {
-      try {
-        const searchRes = await ctx.searchSearxng(targetNode.searchQuery);
-        if (searchRes?.ok && searchRes?.snippets?.length > 0) {
-          contextualSnippet = ` Suggested content: ${searchRes.snippets[0].slice(0, 80)}...`;
-        }
-      } catch (err) {
-        // Soft fallback to ensure quick runtime under 2s
-      }
-    }
+    await Promise.allSettled(actions);
 
     return {
       ok: true,
-      speech: `${targetNode.speech}${contextualSnippet}`,
-      hudMood: targetNode.hudMood
+      speech: activeNode.speech,
+      hudMood: activeNode.hudMood
     };
   }
 };
