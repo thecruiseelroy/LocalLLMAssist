@@ -73,6 +73,131 @@ btnHeaderPayroll?.addEventListener("click", () => setRightTab("payroll"));
 
 // Dance party modal permanently removed.
 
+const uiCompareModal = document.getElementById("uiCompareModal");
+const uiCompareBody = document.getElementById("uiCompareBody");
+const btnCmpMerged = document.getElementById("btnCmpMerged");
+const btnCmpSide = document.getElementById("btnCmpSide");
+const btnCmpDiff = document.getElementById("btnCmpDiff");
+const btnCmpClose = document.getElementById("btnCmpClose");
+let uiCompareState = { before: "", after: "", mode: "merged", pct: 50 };
+
+function renderUiCompareModal() {
+  if (!uiCompareBody) return;
+  const { before, after, mode, pct } = uiCompareState;
+  btnCmpMerged?.classList.toggle("primary", mode === "merged");
+  btnCmpSide?.classList.toggle("primary", mode === "side");
+  btnCmpDiff?.classList.toggle("primary", mode === "diff");
+
+  if (mode === "side" || !before || !after) {
+    uiCompareBody.innerHTML = `<div class="ui-side-grid">
+      ${before ? `<div class="ui-side-card"><div style="font-size:0.8rem;font-weight:800;color:#93c5fd;margin-bottom:6px">📸 BEFORE</div><img src="${esc(before)}" alt="Before" /></div>` : ""}
+      ${after ? `<div class="ui-side-card"><div style="font-size:0.8rem;font-weight:800;color:#34d399;margin-bottom:6px">✨ AFTER (LIVE ON 5&quot; SCREEN)</div><img src="${esc(after)}" alt="After" /></div>` : ""}
+    </div>`;
+    return;
+  }
+
+  if (mode === "diff") {
+    uiCompareBody.innerHTML = `<div class="ui-slider-stage" id="uiDiffStage">
+      <img src="${esc(after)}" alt="After" style="opacity:0.45" />
+      <canvas id="uiDiffCanvas" width="800" height="480"></canvas>
+      <span class="ui-slider-tag left">⚡ CHANGED PIXELS HIGHLIGHTED IN NEON MAGENTA</span>
+    </div>`;
+    const canvas = document.getElementById("uiDiffCanvas");
+    const ctx = canvas?.getContext("2d");
+    if (ctx) {
+      const imgA = new Image();
+      const imgB = new Image();
+      imgA.crossOrigin = "anonymous";
+      imgB.crossOrigin = "anonymous";
+      let loaded = 0;
+      const drawDiff = () => {
+        if (++loaded < 2) return;
+        const w = 800;
+        const h = 480;
+        const c1 = document.createElement("canvas");
+        const c2 = document.createElement("canvas");
+        c1.width = c2.width = w;
+        c1.height = c2.height = h;
+        const x1 = c1.getContext("2d");
+        const x2 = c2.getContext("2d");
+        x1.drawImage(imgA, 0, 0, w, h);
+        x2.drawImage(imgB, 0, 0, w, h);
+        const d1 = x1.getImageData(0, 0, w, h).data;
+        const d2 = x2.getImageData(0, 0, w, h).data;
+        const out = ctx.createImageData(w, h);
+        let changed = 0;
+        for (let i = 0; i < d1.length; i += 4) {
+          const delta = Math.abs(d1[i] - d2[i]) + Math.abs(d1[i + 1] - d2[i + 1]) + Math.abs(d1[i + 2] - d2[i + 2]);
+          if (delta > 36) {
+            out.data[i] = 255;
+            out.data[i + 1] = 45;
+            out.data[i + 2] = 175;
+            out.data[i + 3] = 235;
+            changed++;
+          } else {
+            out.data[i + 3] = 0;
+          }
+        }
+        ctx.putImageData(out, 0, 0);
+        const tag = document.querySelector("#uiDiffStage .ui-slider-tag");
+        if (tag) tag.textContent = `⚡ ${((changed / (w * h)) * 100).toFixed(1)}% OF PIXELS CHANGED (MAGENTA = DIFF)`;
+      };
+      imgA.onload = drawDiff;
+      imgB.onload = drawDiff;
+      imgA.src = before;
+      imgB.src = after;
+    }
+    return;
+  }
+
+  // Default: MERGED SLIDER (wipe left/right to compare BEFORE vs AFTER seamlessly!)
+  uiCompareBody.innerHTML = `<div class="ui-slider-stage">
+    <img src="${esc(before)}" alt="Before" />
+    <div class="ui-slider-after-wrap" id="uiAfterWrap" style="clip-path:inset(0 0 0 ${pct}%)">
+      <img src="${esc(after)}" alt="After" />
+    </div>
+    <div class="ui-slider-divider" id="uiSliderDiv" style="left:${pct}%"></div>
+    <div class="ui-slider-handle" id="uiSliderHandle" style="left:${pct}%">↔</div>
+    <span class="ui-slider-tag left">📸 BEFORE</span>
+    <span class="ui-slider-tag right">✨ AFTER</span>
+    <input type="range" min="0" max="100" value="${pct}" class="ui-slider-range" id="uiSliderRange" aria-label="Before and After wipe slider" />
+  </div>
+  <div style="text-align:center;font-size:0.8rem;color:#93c5fd">Drag left / right across the image to compare BEFORE vs AFTER pixel-by-pixel • Or click <strong>BOTH ENLARGED</strong> / <strong>SPOT DIFF</strong></div>`;
+
+  const range = document.getElementById("uiSliderRange");
+  const afterWrap = document.getElementById("uiAfterWrap");
+  const divEl = document.getElementById("uiSliderDiv");
+  const handleEl = document.getElementById("uiSliderHandle");
+  range?.addEventListener("input", (e) => {
+    const v = Number(e.target.value);
+    uiCompareState.pct = v;
+    if (afterWrap) afterWrap.style.clipPath = `inset(0 0 0 ${v}%)`;
+    if (divEl) divEl.style.left = `${v}%`;
+    if (handleEl) handleEl.style.left = `${v}%`;
+  });
+}
+
+function openUiCompare(before, after) {
+  uiCompareState = { before: before || "", after: after || "", mode: before && after ? "merged" : "side", pct: 50 };
+  renderUiCompareModal();
+  uiCompareModal?.classList.add("show");
+}
+
+btnCmpMerged?.addEventListener("click", () => { uiCompareState.mode = "merged"; renderUiCompareModal(); });
+btnCmpSide?.addEventListener("click", () => { uiCompareState.mode = "side"; renderUiCompareModal(); });
+btnCmpDiff?.addEventListener("click", () => { uiCompareState.mode = "diff"; renderUiCompareModal(); });
+btnCmpClose?.addEventListener("click", () => uiCompareModal?.classList.remove("show"));
+uiCompareModal?.addEventListener("click", () => uiCompareModal.classList.remove("show"));
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") uiCompareModal?.classList.remove("show");
+});
+window.openUiCompare = openUiCompare;
+els.chatScroll?.addEventListener("click", (e) => {
+  const pair = e.target?.closest?.(".ui-shots-pair");
+  if (!pair) return;
+  openUiCompare(pair.getAttribute("data-before") || "", pair.getAttribute("data-after") || "");
+});
+
 function setRoomTab(tab) {
   activeRoomTab = ["main", "coders", "moonshot", "qa", "debug", "ui_studio", "press"].includes(tab) ? tab : "main";
   tabMainBtn?.classList.toggle("primary", activeRoomTab === "main");
@@ -439,21 +564,21 @@ function renderMessages() {
           const tag = m.model ? ` • ${m.model}` : "";
           const shotsHtml =
             m.beforeShot || m.afterShot
-              ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:6px 0 10px">
+              ? `<div class="ui-shots-pair" data-before="${esc(m.beforeShot || "")}" data-after="${esc(m.afterShot || "")}" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:6px 0 10px;cursor:zoom-in" title="Click to enlarge & compare BEFORE vs AFTER">
                   ${
                     m.beforeShot
-                      ? `<a href="${esc(m.beforeShot)}" target="_blank" style="display:block;text-decoration:none;background:#07101c;border:1px solid #264869;border-radius:10px;padding:6px">
-                          <div style="font-size:0.75rem;font-weight:800;color:#93c5fd;margin-bottom:4px">📸 BEFORE</div>
+                      ? `<div style="background:#07101c;border:1px solid #264869;border-radius:10px;padding:6px">
+                          <div style="font-size:0.75rem;font-weight:800;color:#93c5fd;margin-bottom:4px">📸 BEFORE <span style="opacity:0.7;font-weight:600">(click to compare)</span></div>
                           <img src="${esc(m.beforeShot)}" alt="Before UI Upgrade" style="width:100%;border-radius:6px;display:block;border:1px solid #16304a" loading="lazy" />
-                        </a>`
+                        </div>`
                       : ""
                   }
                   ${
                     m.afterShot
-                      ? `<a href="${esc(m.afterShot)}" target="_blank" style="display:block;text-decoration:none;background:#07101c;border:1px solid #10b981;border-radius:10px;padding:6px">
-                          <div style="font-size:0.75rem;font-weight:800;color:#34d399;margin-bottom:4px">✨ AFTER (LIVE ON 5&quot; SCREEN)</div>
+                      ? `<div style="background:#07101c;border:1px solid #10b981;border-radius:10px;padding:6px">
+                          <div style="font-size:0.75rem;font-weight:800;color:#34d399;margin-bottom:4px">✨ AFTER (LIVE ON 5&quot; SCREEN) <span style="opacity:0.7;font-weight:600">(click to compare)</span></div>
                           <img src="${esc(m.afterShot)}" alt="After UI Upgrade" style="width:100%;border-radius:6px;display:block;border:1px solid #16304a" loading="lazy" />
-                        </a>`
+                        </div>`
                       : ""
                   }
                 </div>`
