@@ -404,12 +404,12 @@ export async function runUiStudioCycle(trigger = "auto") {
         return { ok: false, error: "Skipped low-value critique" };
       }
 
-      postUiStudioMessage("pixel", pixelRes.text, { model: pixelRes.model });
+      postUiStudioMessage("pixel", pixelRes.text, { model: pixelRes.model, beforeShot });
 
       // AGENT 2: CRAFT (Local Qwen UI/CSS Engineer) — delivers bold, multi-rule full-section CSS upgrades inside strict 800x480 bounds!
       const craftRes = await callLocalQwenUi({
         model: CRAFT_QWEN_MODEL,
-        maxTokens: 1600,
+        maxTokens: 1100,
         systemPrompt:
           "You are Craft, a Principal Embedded UI/CSS Designer for Atlas's 800x480 5-inch dark cyber-blue touchscreen. Make BIG, unmistakable visual upgrades — write 5 to 10 coordinated CSS rules implementing @Pixel's full-section overhaul (bold Stream Deck hardware-key styling, distinct color-coded states, rich layered gradients/shadows, crisp borders, strong typography hierarchy, and smooth :active feedback). Your CSS is INCREMENTALLY MERGED onto the existing stylesheet (all prior improvements stay intact). STRICT 800x480 RULES: (1) NEVER stretch buttons vertically to fill cards (no height:100% or flex:1 on buttons — use crisp Stream Deck key proportions 44-68px tall); (2) never exceed 800px width or clip off the right edge; keep min-width: 0 + box-sizing: border-box on flex/grid children. Return 3 short bullets summarizing the major visual changes, followed by pure valid CSS inside a single ```css fenced block. Never use JS or // comments. Keep background dark (#050a10 - #0a1624).",
         userPrompt:
