@@ -439,7 +439,7 @@ function renderMessages() {
           const tag = m.model ? ` • ${m.model}` : "";
           const shotsHtml =
             m.beforeShot || m.afterShot
-              ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:10px">
+              ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:6px 0 10px">
                   ${
                     m.beforeShot
                       ? `<a href="${esc(m.beforeShot)}" target="_blank" style="display:block;text-decoration:none;background:#07101c;border:1px solid #264869;border-radius:10px;padding:6px">
@@ -463,7 +463,7 @@ function renderMessages() {
               <span class="badge" style="color:${esc(m.color)}">${esc(m.agentName)}${esc(tag)}</span>
               <span class="msg-ts">${esc(timeStr)}</span>
             </div>
-            <div class="msg-body">${renderMarkdownLite(m.text)}${shotsHtml}</div>
+            <div class="msg-body">${shotsHtml}${renderMarkdownLite(m.text)}</div>
           </div>`;
         })
         .join("");
